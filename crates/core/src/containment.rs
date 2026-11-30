@@ -202,9 +202,7 @@ fn check_mounts(root: &Map<String, Value>) -> Result<(), ContainmentError> {
                         "Mounts[{index}].{field} source is not permitted"
                     )));
                 }
-            } else if !["/reports", "/binary", "/source", "/head-in"]
-                .contains(&path)
-            {
+            } else if !["/reports", "/binary", "/source", "/head-in"].contains(&path) {
                 return Err(invalid(format!(
                     "Mounts[{index}].{field} destination is not permitted"
                 )));

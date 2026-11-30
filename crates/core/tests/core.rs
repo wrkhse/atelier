@@ -447,11 +447,8 @@ fn containment_refuses_api_key_env_name() -> TestResult {
 #[test]
 fn containment_refuses_unseparated_key_names() -> TestResult {
     let dir = unique_dir("containment-unseparated-key")?;
-    let mutated = REAL_INSPECT.replacen(
-        r#""Config": {"#,
-        r#""Config": { "Env": ["APIKEY=abc"],"#,
-        1,
-    );
+    let mutated =
+        REAL_INSPECT.replacen(r#""Config": {"#, r#""Config": { "Env": ["APIKEY=abc"],"#, 1);
     let path = inspect_path(&dir, "unseparated-key", &mutated)?;
 
     assert_inspect_error(&path, "Env[0] exposes credentials")?;

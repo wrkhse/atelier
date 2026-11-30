@@ -63,7 +63,10 @@ pub fn write_file(root: &Path, content: &str) -> Result<(), AttachError> {
         Ok(_) => {}
         Err(error) if error.kind() == ErrorKind::NotFound => {}
         Err(error) => {
-            return Err(failed(format!("cannot inspect {}: {error}", path.display())));
+            return Err(failed(format!(
+                "cannot inspect {}: {error}",
+                path.display()
+            )));
         }
     }
 
