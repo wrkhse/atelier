@@ -14,13 +14,13 @@ use atelier_results::{ModuleResult, RESULTS_PATH, Results, ResultsError, Status,
 static NEXT: AtomicU64 = AtomicU64::new(0);
 
 /// A fresh folder unique to this process and test, removed by the caller.
-fn scratch(label: &str) -> PathBuf {
+fn scratch(label: &str) -> Result<PathBuf, std::io::Error> {
     let serial = NEXT.fetch_add(1, Ordering::Relaxed);
     let name = format!("atelier-results-{}-{label}-{serial}", process::id());
     let dir = env::temp_dir().join(name);
 
-    fs::create_dir_all(&dir).expect("create scratch folder");
-    dir
+    fs::create_dir_all(&dir)?;
+    Ok(dir)
 }
 
 /// A valid version-1 run with one passing module and one measurement.
@@ -45,15 +45,19 @@ fn sample() -> Results {
 }
 
 /// Writes `contents` to `name` in `dir`.
-fn written(dir: &Path, name: &str, contents: &str) -> PathBuf {
+fn written(
+    dir: &Path,
+    name: &str,
+    contents: &str,
+) -> Result<PathBuf, std::io::Error> {
     let path = dir.join(name);
-    fs::write(&path, contents).expect("write file");
-    path
+    fs::write(&path, contents)?;
+    Ok(path)
 }
 
 #[test]
 fn write_then_read_round_trips() {
-    let dir = scratch("roundtrip");
+    let dir = scratch("roundtrip").expect("scratch folder");
     let path = dir.join("results/v1.json");
     let original = sample();
 
@@ -69,7 +73,7 @@ fn write_then_read_round_trips() {
 
 #[test]
 fn omitted_measurements_and_findings_default_to_empty() {
-    let dir = scratch("defaults");
+    let dir = scratch("defaults").expect("scratch folder");
     let json = r#"{
         "version": 1,
         "commit": "abc123",
@@ -84,7 +88,7 @@ fn omitted_measurements_and_findings_default_to_empty() {
             "elapsed_ms": 0
         }]
     }"#;
-    let path = written(&dir, "v1.json", json);
+    let path = written(&dir, "v1.json", json).expect("write file");
 
     let results = read(&path).expect("valid results");
     let module = results.modules.first().expect("one module");
@@ -98,7 +102,7 @@ fn omitted_measurements_and_findings_default_to_empty() {
 
 #[test]
 fn skipped_module_with_reason_round_trips() {
-    let dir = scratch("skip-reason");
+    let dir = scratch("skip-reason").expect("scratch folder");
     let path = dir.join("results/v1.json");
     let mut results = sample();
     let module = results.modules.first_mut().expect("one module");
@@ -114,7 +118,7 @@ fn skipped_module_with_reason_round_trips() {
 
 #[test]
 fn a_module_without_a_reason_omits_the_key() {
-    let dir = scratch("no-reason");
+    let dir = scratch("no-reason").expect("scratch folder");
     let path = dir.join("results/v1.json");
 
     write(&path, &sample()).expect("write results");
@@ -130,8 +134,8 @@ fn a_module_without_a_reason_omits_the_key() {
 #[cfg(unix)]
 #[test]
 fn a_symlink_is_not_a_regular_file() {
-    let dir = scratch("symlink");
-    let target = written(&dir, "target.json", "{}");
+    let dir = scratch("symlink").expect("scratch folder");
+    let target = written(&dir, "target.json", "{}").expect("write file");
     let link = dir.join("link.json");
     std::os::unix::fs::symlink(&target, &link).expect("make symlink");
 
@@ -143,8 +147,8 @@ fn a_symlink_is_not_a_regular_file() {
 
 #[test]
 fn an_empty_file_is_refused() {
-    let dir = scratch("empty");
-    let path = written(&dir, "v1.json", "");
+    let dir = scratch("empty").expect("scratch folder");
+    let path = written(&dir, "v1.json", "").expect("write file");
 
     assert_eq!(read(&path).err(), Some(ResultsError::Empty));
 
@@ -153,8 +157,8 @@ fn an_empty_file_is_refused() {
 
 #[test]
 fn malformed_json_is_invalid() {
-    let dir = scratch("malformed");
-    let path = written(&dir, "v1.json", "{x}");
+    let dir = scratch("malformed").expect("scratch folder");
+    let path = written(&dir, "v1.json", "{x}").expect("write file");
 
     let refused = read(&path).err();
 
@@ -164,7 +168,7 @@ fn malformed_json_is_invalid() {
 
 #[test]
 fn a_newer_version_is_invalid() {
-    let dir = scratch("version");
+    let dir = scratch("version").expect("scratch folder");
     let path = dir.join("v1.json");
     let mut results = sample();
     results.version = 2;
@@ -179,7 +183,7 @@ fn a_newer_version_is_invalid() {
 
 #[test]
 fn a_run_without_modules_is_invalid() {
-    let dir = scratch("no-modules");
+    let dir = scratch("no-modules").expect("scratch folder");
     let path = dir.join("v1.json");
     let mut results = sample();
     results.modules.clear();
@@ -194,7 +198,7 @@ fn a_run_without_modules_is_invalid() {
 
 #[test]
 fn read_refuses_duplicate_module_names() {
-    let dir = scratch("duplicate-names");
+    let dir = scratch("duplicate-names").expect("scratch folder");
     let path = dir.join("v1.json");
     let mut results = sample();
     let duplicate = results.modules[0].clone();
