@@ -1,0 +1,17 @@
+[package]
+name = "atelier"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+
+[dependencies]
+clap.workspace = true
+atelier-core = { path = "../core" }
+atelier-results = { path = "../results" }
+serde_json.workspace = true
+
+[lints]
+workspace = true
