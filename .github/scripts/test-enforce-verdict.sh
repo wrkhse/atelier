@@ -124,3 +124,7 @@ check 'marker without meta line' fail \
 # 11. A malformed meta JSON has no bindings and fails.
 check 'malformed meta json' fail \
   "$(comment 200 "$author" "$(printf '%s\n%s\nreviewer\n<!-- opencode-review-meta {not valid json} -->\n' "$marker" '**Verdict: MERGE AS IS**')")"
+
+# 12. A verdict with a blank meta line has no bindings and fails.
+check 'unbound verdict cannot satisfy review' fail \
+  "$(comment 200 "$author" "$(printf '%s\n%s\nreviewer\n\n' "$marker" '**Verdict: MERGE AS IS**')")"

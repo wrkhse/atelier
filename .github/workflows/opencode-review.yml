@@ -28,8 +28,12 @@ jobs:
       - name: Test verdict enforcement on fixtures
         shell: bash
         run: bash .github/scripts/test-enforce-verdict.sh
+      - name: Test review workflow gating on fixtures
+        shell: bash
+        run: bash .github/scripts/test-review-workflow.sh
 
   review:
+    needs: [gather-test]
     # Pull requests from forks get no secrets, so they can't sign in.
     if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
