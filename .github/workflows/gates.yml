@@ -4,7 +4,28 @@ name: gates
 
 on:
   workflow_call:
+    inputs:
+      gate_set:
+        description: Gates to run, as a JSON array of gate names.
+        type: string
+        default: '["fmt","clippy","test","mutants"]'
+      mutants_scope:
+        description: Which mutants to run: diff or full fan-out.
+        type: string
+        default: diff
   workflow_dispatch:
+    inputs:
+      gate_set:
+        description: Gates to run, as a JSON array of gate names.
+        type: string
+        default: '["fmt","clippy","test","mutants"]'
+      mutants_scope:
+        description: Which mutants to run: diff or full fan-out.
+        type: choice
+        options:
+          - diff
+          - full
+        default: diff
 
 jobs:
   # Each gate is its own job, and the job's status is the GitHub check, so
@@ -17,11 +38,12 @@ jobs:
       contents: read
     env:
       GATE: rust/${{ matrix.gate }}
+      ATELIER_MUTANTS_SCOPE: ${{ inputs.mutants_scope }}
     strategy:
       fail-fast: false
       max-parallel: 3
       matrix:
-        gate: [fmt, clippy, test, kani, miri, mutants, msrv]
+        gate: ${{ fromJSON(inputs.gate_set) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

@@ -31,6 +31,9 @@ jobs:
       - name: Test review workflow gating on fixtures
         shell: bash
         run: bash .github/scripts/test-review-workflow.sh
+      - name: Test PR reduction on fixtures
+        shell: bash
+        run: bash .github/scripts/test-reduction.sh
 
   review:
     needs: [gather-test]
