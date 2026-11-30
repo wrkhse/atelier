@@ -75,7 +75,12 @@ if [[ "$MODE" == record-gate ]]; then
   printf 'reporter: %s\n' "$reporter" >&2
 fi
 
-docker build --tag atelier-gates --file "$support/Dockerfile" "$support" >&2
+# A workflow may prebuild this exact image with the Actions layer cache. Use
+# it when present; otherwise build here as before. The image, not a runtime
+# mount, is the only thing that changes: create() and contained() are exact.
+if ! docker image inspect atelier-gates >/dev/null 2>&1; then
+  docker build --tag atelier-gates --file "$support/Dockerfile" "$support" >&2
+fi
 names=()
 trap 'docker rm --force "${names[@]}" >/dev/null 2>&1 || true' EXIT
 
