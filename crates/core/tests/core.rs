@@ -62,10 +62,30 @@ fn config_parses_the_plan_example_and_rejects_an_unknown_key() {
 #[test]
 fn attach_render_write_check_and_rejects_a_stale_file() {
     let dir = unique_dir("attach");
-    let content = render("v0.2.0-rc.2", "sha256:abc", "ci");
+    let digest = "sha256:abc";
+    let command = "ci";
+    let content = render("v0.2.0-rc.2", digest, command);
 
     assert!(content.contains("v0.2.0-rc.2"));
     assert!(!content.contains("${PIN}"));
+    assert!(content.contains(digest));
+    assert!(content.contains(command));
+    assert!(!content.contains("${DIGEST}"));
+    assert!(!content.contains("${COMMAND}"));
+
+    for marker in [
+        "on:",
+        "permissions:",
+        "contents: read",
+        "actions/checkout@",
+        "persist-credentials: false",
+        "chmod +x .atelier/atelier",
+        "sha256sum -c -",
+        "${digest#sha256:}",
+        command,
+    ] {
+        assert!(content.contains(marker), "missing marker: {marker}");
+    }
 
     write_file(&dir, &content).expect("write workflow");
     check_file(&dir, &content).expect("workflow matches its template");
@@ -80,6 +100,33 @@ fn attach_render_write_check_and_rejects_a_stale_file() {
     fs::write(&path, format!("{content}\n# stale")).expect("edit workflow");
     let error = check_file(&dir, &content).expect_err("stale workflow fails");
 
+    assert_eq!(
+        error.to_string(),
+        format!(
+            "{} differs from its template; run atelier attach to render it",
+            path.display()
+        )
+    );
+    fs::remove_dir_all(&dir).expect("remove test directory");
+}
+
+#[test]
+fn attach_stale_detection_covers_a_changed_digest_and_command() {
+    let dir = unique_dir("attach-changed-tokens");
+    let original = render("v0.2.0-rc.2", "sha256:abc", "ci");
+    let changed = render("v0.2.0-rc.2", "sha256:def", "lint");
+
+    assert_ne!(original, changed);
+    assert!(changed.contains("sha256:def"));
+    assert!(changed.contains("lint"));
+    assert!(!changed.contains("sha256:abc"));
+    assert!(!changed.contains("${DIGEST}"));
+    assert!(!changed.contains("${COMMAND}"));
+
+    write_file(&dir, &original).expect("write original workflow");
+    let error = check_file(&dir, &changed).expect_err("changed tokens fail");
+
+    let path = dir.join(WORKFLOW_PATH);
     assert_eq!(
         error.to_string(),
         format!(

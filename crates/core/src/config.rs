@@ -324,6 +324,15 @@ fn list_slot(slot: &mut Option<Vec<String>>, key: &str, value: Value) -> Result<
     Ok(())
 }
 
+/// Checks that a digest has a sha256: prefix followed by exactly 64 hex digits.
+fn valid_digest(digest: &str) -> bool {
+    let Some(hex) = digest.strip_prefix("sha256:") else {
+        return false;
+    };
+
+    hex.len() == 64 && hex.bytes().all(|byte| byte.is_ascii_hexdigit())
+}
+
 fn finish(draft: Draft) -> Result<Config, ConfigError> {
     let version = draft.version.ok_or_else(|| invalid("missing version"))?;
     if version != 1 {
@@ -334,8 +343,8 @@ fn finish(draft: Draft) -> Result<Config, ConfigError> {
     let pin = draft.pin.ok_or_else(|| invalid("missing pin"))?;
     let digest = draft.digest.ok_or_else(|| invalid("missing digest"))?;
 
-    if !digest.starts_with("sha256:") {
-        return Err(invalid("digest must start with sha256:"));
+    if !valid_digest(&digest) {
+        return Err(invalid("digest must be sha256: followed by 64 hex digits"));
     }
 
     let targets = draft.targets.ok_or_else(|| invalid("missing targets"))?;

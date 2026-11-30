@@ -98,8 +98,14 @@ pub fn read(path: &Path) -> Result<Results, ResultsError> {
 
     let text = read_bounded(path)?;
 
-    serde_json::from_str(&text)
-        .map_err(|error| ResultsError::Invalid(format!("invalid json: {error}")))
+    let results: Results = serde_json::from_str(&text)
+        .map_err(|error| ResultsError::Invalid(format!("invalid json: {error}")))?;
+
+    if results.version != 1 {
+        return Err(ResultsError::Invalid("unsupported results version".to_owned()));
+    }
+
+    Ok(results)
 }
 
 /// Reads at most one byte past the limit, so an oversized file is refused

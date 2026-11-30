@@ -85,9 +85,13 @@ fn read_bounded(path: &Path) -> Result<String, ContainmentError> {
 fn check(root: &Map<String, Value>) -> Result<(), ContainmentError> {
     let config = expect_object(root, "Config")?;
     check_str(config, "User", "10001:10001")?;
+    check_env(config)?;
 
     let host = expect_object(root, "HostConfig")?;
     check_null(host, "CapAdd")?;
+    check_null(host, "Binds")?;
+    check_null(host, "VolumesFrom")?;
+    check_empty_array(host, "Devices")?;
     check_one_str(host, "CapDrop", "ALL")?;
     check_one_str(host, "SecurityOpt", "no-new-privileges")?;
     check_bool(host, "Privileged", false)?;
@@ -134,6 +138,33 @@ fn check(root: &Map<String, Value>) -> Result<(), ContainmentError> {
             return Err(invalid(format!(
                 "Mounts[{index}] exposes a socket or credentials"
             )));
+        }
+    }
+
+    Ok(())
+}
+
+/// Refuses credentials passed through environment variables.
+fn check_env(object: &Map<String, Value>) -> Result<(), ContainmentError> {
+    let Some(value) = object.get("Env") else {
+        return Ok(());
+    };
+
+    let values = value
+        .as_array()
+        .ok_or_else(|| invalid("Env is not an array"))?;
+
+    for (index, entry) in values.iter().enumerate() {
+        let text = entry
+            .as_str()
+            .ok_or_else(|| invalid(format!("Env[{index}] is not a string")))?;
+        let upper = text.to_ascii_uppercase();
+
+        if ["TOKEN", "SECRET", "PASSWORD", "CREDENTIAL"]
+            .iter()
+            .any(|needle| upper.contains(needle))
+        {
+            return Err(invalid(format!("Env[{index}] exposes credentials")));
         }
     }
 
@@ -187,10 +218,7 @@ fn expect_u64(object: &Map<String, Value>, field: &str) -> Result<u64, Containme
 }
 
 /// Reads an unsigned field only when the inspect contains it.
-fn optional_u64(
-    object: &Map<String, Value>,
-    field: &str,
-) -> Result<Option<u64>, ContainmentError> {
+fn optional_u64(object: &Map<String, Value>, field: &str) -> Result<Option<u64>, ContainmentError> {
     let Some(value) = object.get(field) else {
         return Ok(None);
     };
@@ -235,6 +263,16 @@ fn check_null(object: &Map<String, Value>, field: &str) -> Result<(), Containmen
     }
 
     Err(invalid(format!("{field} is {value}, expected null")))
+}
+
+fn check_empty_array(object: &Map<String, Value>, field: &str) -> Result<(), ContainmentError> {
+    let values = expect_array(object, field)?;
+
+    if values.is_empty() {
+        return Ok(());
+    }
+
+    Err(invalid(format!("{field} is not empty, expected []")))
 }
 
 fn check_str(
@@ -414,6 +452,47 @@ mod tests {
         assert_eq!(
             error.to_string(),
             "invalid container inspect: Mounts[1] exposes a socket or credentials"
+        );
+        fs::remove_file(&path).expect("remove inspect");
+    }
+
+    #[test]
+    fn a_credential_env_fails_by_name() {
+        let mutated = REAL.replacen(
+            "\"User\": \"10001:10001\"",
+            r#""User": "10001:10001",
+      "Env": [
+        "GITHUB_TOKEN=abc"
+      ]"#,
+            1,
+        );
+        let path = written("env", &mutated);
+
+        let error = verify_inspect(&path).expect_err("a credential Env fails");
+
+        assert_eq!(
+            error.to_string(),
+            "invalid container inspect: Env[0] exposes credentials"
+        );
+        fs::remove_file(&path).expect("remove inspect");
+    }
+
+    #[test]
+    fn non_null_binds_fails_by_name() {
+        let mutated = REAL.replacen(
+            "\"Binds\": null",
+            r#""Binds": [
+        "/host:/container"
+      ]"#,
+            1,
+        );
+        let path = written("binds", &mutated);
+
+        let error = verify_inspect(&path).expect_err("non-null Binds fails");
+
+        assert_eq!(
+            error.to_string(),
+            "invalid container inspect: Binds is [\"/host:/container\"], expected null"
         );
         fs::remove_file(&path).expect("remove inspect");
     }
