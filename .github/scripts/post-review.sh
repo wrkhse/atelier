@@ -221,6 +221,9 @@ validate_findings() {
 
 # Prints the marker comment payload: the marker, the verdict, the summary, then a
 # MUST and a SHOULD section rendered from the findings JSON, each omitted when empty.
+# When HEAD_SHA, BASE_SHA and BODY_HASH are all present, the payload also carries a
+# bound opencode-review-meta line with head, base, verdict and body hash; a
+# non-empty MODEL adds a Reviewer line above it.
 # The body stays within marker_comment_limit characters. When the whole comment does
 # not fit, the summary is cut so the marker and verdict remain, findings are added in
 # order until the next one would not fit, and a last line counts the ones left out.
@@ -228,7 +231,9 @@ marker_comment() {
   local verdict="$1" summary="$2" findings="$3"
 
   jq -n --arg marker "$review_marker" --arg verdict "$verdict" \
-    --argjson limit "$marker_comment_limit" \
+    --arg head "${HEAD_SHA:-}" --arg base "${BASE_SHA:-}" \
+    --arg bodyhash "${BODY_HASH:-}" \
+    --arg model "${MODEL:-}" --argjson limit "$marker_comment_limit" \
     --rawfile summary "$summary" --slurpfile findings "$findings" '
     def bullet:
       " (commit \(.commit))" as $suffix
@@ -243,7 +248,17 @@ marker_comment() {
     ($limit - 100) as $budget
     | "\n\n(Summary truncated.)" as $cut
     | ($summary | rtrimstr("\n")) as $text
-    | ([$marker, $verdict] | join("\n")) as $top
+    | ($verdict
+        | if startswith("**Verdict: ") then .[11:] else . end
+        | if endswith("**") then .[:-2] else . end) as $bare_verdict
+    | ([$marker, $verdict]
+        + (if $model == "" then [] else ["Reviewer: \($model)"] end)
+        + (if $head == "" or $base == "" or $bodyhash == "" then []
+           else (if $model == "" then [""] else [] end)
+             + ["<!-- opencode-review-meta "
+                 + ({"head":$head,"base":$base,"verdict":$bare_verdict,
+                     "body":$bodyhash}|tojson) + " -->"] end)
+        | join("\n")) as $top
     | ($top + (if $text == "" then "" else "\n" + $text end)) as $head
     | ($findings[0] | map(select(.severity == "MUST"))
         + map(select(.severity == "SHOULD"))) as $ordered
