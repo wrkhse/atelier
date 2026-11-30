@@ -32,9 +32,10 @@ pub fn verdict(results: &Results, required: &[String]) -> Verdict {
     }
 
     for name in required {
-        let passes = results.modules.iter().any(|result| {
-            name == &result.name && result.status == Status::Pass
-        });
+        let passes = results
+            .modules
+            .iter()
+            .any(|result| name == &result.name && result.status == Status::Pass);
         if !passes {
             return Verdict::Fail;
         }
