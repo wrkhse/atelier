@@ -1,0 +1,409 @@
+//! Integration tests over the crate's public API.
+
+use std::env;
+use std::fs;
+use std::path::Path;
+use std::path::PathBuf;
+use std::process;
+
+use atelier_core::attach::{WORKFLOW_PATH, check_file, render, write_file};
+use atelier_core::config::parse;
+use atelier_core::containment::verify_inspect;
+use atelier_core::plan::affected;
+use atelier_core::preset::rust;
+use atelier_core::run::run_all;
+use atelier_core::{Module, ModuleError, RunContext, Stage};
+use atelier_results::{ModuleResult, Status};
+
+const DIGEST: &str =
+    "sha256:ade39a710ef85f3506cffcfec3e8a24ba090badef1dff2fb798f71d878833fea";
+
+/// The plan's example config: two targets, one module and a pinned digest.
+const PLAN_EXAMPLE: &str = r#"
+# The plan's example config.
+[atelier]
+version = 1
+preset = "rust"
+targets = ["crates/core", "reporter"]
+pin = "v0.2.0-rc.2"
+digest = "sha256:ade39a710ef85f3506cffcfec3e8a24ba090badef1dff2fb798f71d878833fea"
+
+[modules.moon]
+runner = "moon ci"
+"#;
+
+const REAL_INSPECT: &str = include_str!("../../../.github/ci/inspection.json");
+
+fn unique_dir(label: &str) -> PathBuf {
+    let dir = env::temp_dir().join(format!("atelier-core-test-{}-{label}", process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).expect("create test directory");
+    dir
+}
+
+#[test]
+fn config_parses_the_example_and_names_an_unknown_key_and_short_digest() {
+    let config = parse(PLAN_EXAMPLE).expect("example config parses");
+
+    assert_eq!(config.version, 1);
+    assert_eq!(config.preset, "rust");
+    assert_eq!(config.targets, ["crates/core", "reporter"]);
+    assert_eq!(config.pin, "v0.2.0-rc.2");
+    assert_eq!(config.digest, DIGEST);
+    let moon = config.modules.get("moon").expect("moon module");
+    assert_eq!(moon.runner, "moon ci");
+
+    let unknown = PLAN_EXAMPLE.replace("preset = \"rust\"", "bogus = \"rust\"");
+    let error = parse(&unknown).expect_err("unknown key is refused");
+    assert_eq!(
+        error.to_string(),
+        "invalid config: unknown key bogus in [atelier]"
+    );
+
+    let short = PLAN_EXAMPLE.replace(DIGEST, "sha256:abc");
+    let error = parse(&short).expect_err("short digest is refused");
+    assert_eq!(
+        error.to_string(),
+        "invalid config: digest must be sha256: followed by 64 hex digits"
+    );
+}
+
+#[test]
+fn attach_render_write_check_and_rejects_a_stale_file() {
+    let dir = unique_dir("attach");
+    let content = render("v0.2.0-rc.2", DIGEST, "ci");
+
+    assert!(content.contains("v0.2.0-rc.2"));
+    assert!(content.contains(DIGEST));
+    assert!(content.contains("./.atelier/atelier ci"));
+    assert!(!content.contains("${PIN}"));
+    assert!(!content.contains("${DIGEST}"));
+    assert!(!content.contains("${COMMAND}"));
+
+    for marker in [
+        "on:",
+        "permissions:",
+        "contents: read",
+        "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1",
+        "persist-credentials: false",
+        "mkdir -p .atelier",
+        "sha256sum -c -",
+        "${digest#sha256:}",
+        "chmod +x .atelier/atelier",
+    ] {
+        assert!(content.contains(marker), "missing marker: {marker}");
+    }
+
+    write_file(&dir, &content).expect("write workflow");
+    check_file(&dir, &content).expect("workflow matches its template");
+
+    let path = dir.join(WORKFLOW_PATH);
+    let before = fs::read(&path).expect("read workflow");
+    write_file(&dir, &content).expect("write workflow again");
+    let after = fs::read(&path).expect("read workflow again");
+    assert_eq!(before, after);
+
+    fs::write(&path, format!("{content}\n# stale")).expect("edit workflow");
+    let error = check_file(&dir, &content).expect_err("stale workflow fails");
+    assert_eq!(
+        error.to_string(),
+        format!(
+            "{} differs from its template; run atelier attach to render it",
+            path.display()
+        )
+    );
+    fs::remove_dir_all(&dir).expect("remove test directory");
+}
+
+#[test]
+fn attach_changed_digest_or_command_renders_differently() {
+    let dir = unique_dir("attach-tokens");
+    let original = render("v0.2.0-rc.2", "sha256:abc", "ci");
+    let changed_digest = render("v0.2.0-rc.2", "sha256:def", "ci");
+    let changed_command = render("v0.2.0-rc.2", "sha256:abc", "lint");
+
+    assert_ne!(original, changed_digest);
+    assert_ne!(original, changed_command);
+    assert!(changed_digest.contains("sha256:def"));
+    assert!(changed_command.contains("./.atelier/atelier lint"));
+
+    write_file(&dir, &original).expect("write original workflow");
+    let path = dir.join(WORKFLOW_PATH);
+    let error = check_file(&dir, &changed_digest).expect_err("changed digest fails");
+    assert_eq!(
+        error.to_string(),
+        format!(
+            "{} differs from its template; run atelier attach to render it",
+            path.display()
+        )
+    );
+    fs::remove_dir_all(&dir).expect("remove test directory");
+}
+
+#[test]
+fn affected_plan_returns_moon_for_a_rust_file() {
+    let preset = rust();
+    let changes = [PathBuf::from("crates/core/src/lib.rs")];
+
+    assert_eq!(affected(&preset.modules, &changes), ["moon".to_owned()]);
+}
+
+#[test]
+fn affected_plan_returns_moon_for_a_path_under_moon() {
+    let preset = rust();
+    let changes = [PathBuf::from("crates/core/.moon/tasks/rust.yml")];
+
+    assert_eq!(affected(&preset.modules, &changes), ["moon".to_owned()]);
+}
+
+#[test]
+fn affected_plan_returns_nothing_for_a_docs_only_path() {
+    let preset = rust();
+    let changes = [PathBuf::from("docs/GLOSSARY.md")];
+
+    assert!(affected(&preset.modules, &changes).is_empty());
+}
+
+struct Quick;
+
+impl Module for Quick {
+    fn name(&self) -> &'static str {
+        "quick"
+    }
+
+    fn stage(&self) -> Stage {
+        Stage::Quick
+    }
+
+    fn affected(&self, _changes: &[PathBuf]) -> bool {
+        true
+    }
+
+    fn run(&self, _ctx: &RunContext) -> Result<ModuleResult, ModuleError> {
+        Ok(ModuleResult {
+            name: "wrong-name".to_owned(),
+            check: "wrong-check".to_owned(),
+            status: Status::Pass,
+            elapsed_ms: 7,
+            findings: Vec::new(),
+            measurements: Vec::new(),
+        })
+    }
+}
+
+struct Review;
+
+impl Module for Review {
+    fn name(&self) -> &'static str {
+        "review"
+    }
+
+    fn stage(&self) -> Stage {
+        Stage::Review
+    }
+
+    fn affected(&self, _changes: &[PathBuf]) -> bool {
+        true
+    }
+
+    fn run(&self, _ctx: &RunContext) -> Result<ModuleResult, ModuleError> {
+        Ok(ModuleResult {
+            name: "review".to_owned(),
+            check: "wrong-check".to_owned(),
+            status: Status::Pass,
+            elapsed_ms: 3,
+            findings: Vec::new(),
+            measurements: Vec::new(),
+        })
+    }
+}
+
+struct Untouched;
+
+impl Module for Untouched {
+    fn name(&self) -> &'static str {
+        "untouched"
+    }
+
+    fn stage(&self) -> Stage {
+        Stage::Checks
+    }
+
+    fn affected(&self, _changes: &[PathBuf]) -> bool {
+        false
+    }
+
+    fn run(&self, _ctx: &RunContext) -> Result<ModuleResult, ModuleError> {
+        Ok(ModuleResult {
+            name: "untouched".to_owned(),
+            check: "untouched".to_owned(),
+            status: Status::Pass,
+            elapsed_ms: 1,
+            findings: Vec::new(),
+            measurements: Vec::new(),
+        })
+    }
+}
+
+struct Broken;
+
+impl Module for Broken {
+    fn name(&self) -> &'static str {
+        "broken"
+    }
+
+    fn stage(&self) -> Stage {
+        Stage::Checks
+    }
+
+    fn affected(&self, _changes: &[PathBuf]) -> bool {
+        true
+    }
+
+    fn run(&self, _ctx: &RunContext) -> Result<ModuleResult, ModuleError> {
+        Err(ModuleError::new("gate could not run"))
+    }
+}
+
+fn context(dir: &Path) -> RunContext {
+    RunContext {
+        root: dir.to_path_buf(),
+        commit: "abc123".to_owned(),
+        base: "main".to_owned(),
+        target: "head".to_owned(),
+        tasks: Vec::new(),
+    }
+}
+
+#[test]
+fn run_all_orders_stages_names_checks_and_skips_unaffected_modules() {
+    let dir = unique_dir("run");
+    let ctx = context(&dir);
+    let quick = Quick;
+    let review = Review;
+    let untouched = Untouched;
+    let modules: Vec<&dyn Module> = vec![&review, &untouched, &quick];
+
+    let results = run_all(&modules, &ctx, &[]);
+
+    let names: Vec<&str> = results.iter().map(|result| result.name.as_str()).collect();
+    assert_eq!(names, ["quick", "untouched", "review"]);
+
+    let ran = results.first().expect("quick result");
+    assert_eq!(ran.check, "quick");
+    assert_eq!(ran.status, Status::Pass);
+    assert_eq!(ran.elapsed_ms, 7);
+
+    let skipped = results.get(1).expect("skipped result");
+    assert_eq!(skipped.name, "untouched");
+    assert_eq!(skipped.check, "untouched");
+    assert_eq!(skipped.status, Status::Skipped);
+    assert_eq!(skipped.elapsed_ms, 0);
+    assert!(skipped.findings.is_empty());
+    assert!(skipped.measurements.is_empty());
+
+    let last = results.get(2).expect("review result");
+    assert_eq!(last.check, "review");
+    fs::remove_dir_all(&dir).expect("remove test directory");
+}
+
+#[test]
+fn run_all_names_a_failed_module_in_one_finding() {
+    let dir = unique_dir("run-error");
+    let ctx = context(&dir);
+    let broken = Broken;
+    let modules: Vec<&dyn Module> = vec![&broken];
+
+    let results = run_all(&modules, &ctx, &[]);
+    let result = results.first().expect("failed result");
+
+    assert_eq!(result.name, "broken");
+    assert_eq!(result.check, "broken");
+    assert_eq!(result.status, Status::Fail);
+    assert_eq!(result.findings, ["gate could not run".to_owned()]);
+    fs::remove_dir_all(&dir).expect("remove test directory");
+}
+
+fn inspect_path(dir: &Path, label: &str, content: &str) -> PathBuf {
+    let path = dir.join(format!("{label}.json"));
+    fs::write(&path, content).expect("write inspect");
+    path
+}
+
+fn assert_inspect_error(path: &Path, expected: &str) {
+    let error = verify_inspect(path).expect_err("mutated inspect fails");
+    assert_eq!(
+        error.to_string(),
+        format!("invalid container inspect: {expected}")
+    );
+}
+
+#[test]
+fn containment_accepts_the_real_inspect() {
+    let dir = unique_dir("containment-real");
+    let path = inspect_path(&dir, "inspection", REAL_INSPECT);
+
+    assert_eq!(verify_inspect(&path), Ok(()));
+    fs::remove_dir_all(&dir).expect("remove test directory");
+}
+
+#[test]
+fn containment_names_a_changed_user() {
+    let dir = unique_dir("containment-user");
+    let mutated = REAL_INSPECT.replacen("10001:10001", "0:0", 1);
+    let path = inspect_path(&dir, "user", &mutated);
+
+    assert_inspect_error(&path, "User is 0:0, expected 10001:10001");
+    fs::remove_dir_all(&dir).expect("remove test directory");
+}
+
+#[test]
+fn containment_names_zero_memory() {
+    let dir = unique_dir("containment-memory");
+    let mutated = REAL_INSPECT.replacen("14611906560", "0", 1);
+    let path = inspect_path(&dir, "memory", &mutated);
+
+    assert_inspect_error(&path, "Memory is 0, expected a positive limit");
+    fs::remove_dir_all(&dir).expect("remove test directory");
+}
+
+#[test]
+fn containment_names_zero_nano_cpus() {
+    let dir = unique_dir("containment-cpus");
+    let mutated = REAL_INSPECT.replacen("3000000000", "0", 1);
+    let path = inspect_path(&dir, "cpus", &mutated);
+
+    assert_inspect_error(&path, "NanoCpus is 0, expected a positive limit");
+    fs::remove_dir_all(&dir).expect("remove test directory");
+}
+
+#[test]
+fn containment_names_a_docker_socket_mount() {
+    let dir = unique_dir("containment-socket");
+    let mutated = REAL_INSPECT.replacen(
+        "/home/runner/work/_temp/atelier-reports",
+        "/var/run/docker.sock",
+        2,
+    );
+    let path = inspect_path(&dir, "socket", &mutated);
+
+    assert_inspect_error(
+        &path,
+        "Mounts[0].Source exposes a socket or credentials",
+    );
+    fs::remove_dir_all(&dir).expect("remove test directory");
+}
+
+#[test]
+fn containment_names_a_credential_env_entry() {
+    let dir = unique_dir("containment-env");
+    let mutated = REAL_INSPECT.replacen(
+        r#""Config": {"#,
+        r#""Config": { "Env": ["GITHUB_TOKEN=abc"],"#,
+        1,
+    );
+    let path = inspect_path(&dir, "env", &mutated);
+
+    assert_inspect_error(&path, "Env[0] exposes credentials");
+    fs::remove_dir_all(&dir).expect("remove test directory");
+}
