@@ -56,6 +56,7 @@ containment_fixture() {
   jq -e --arg network none --from-file "$program" --args \
     'bind:/home/runner/work/_temp/atelier-reports:/reports' \
     < "$inspection" >/dev/null || return 1
+  grep -qF '($h.Mounts | all(.ReadOnly == true))' "$program" || return 1
   for needle in \
     'contained "$name" "$network" "${sources[@]}"' \
     'start "atelier-$container_mode-$id" || status=$?' \
@@ -161,7 +162,52 @@ slow_list_fixture() {
   return 0
 }
 
+# 5. Run the real verdict tail with a planted moon failure. Static strings
+#    cannot show whether a gate failure still leaves with a nonzero status.
+planted_gate_failure() {
+  local script="$tmp/entrypoint-verdict.sh" work="$tmp/work"
+  local dest="$tmp/reports/ci-report.json" out="$tmp/planted.out"
+  local err="$tmp/planted.err" status control
+
+  # Execute entrypoint.sh's real verdict tail: a stubbed moon ci fails,
+  # writes a report, and the copied script must leave with that status.
+  mkdir -p "$work/.moon/cache" "$tmp/reports"
+  {
+    printf '#!/usr/bin/env bash\n'
+    printf 'set -euo pipefail\n'
+    printf 'cd -- %q\n' "$work"
+    printf 'gate=rust/fmt\nstatus=0\n'
+    printf 'moon() {\n'
+    printf '  printf "{}" > .moon/cache/ciReport.json\n'
+    printf '  return "${PLANTED_STATUS:?PLANTED_STATUS is required}"\n'
+    printf '}\n'
+    awk '
+      /^# moon.s own status/ { found = 1 }
+      found { print }
+    ' "$entrypoint" | sed "s#/reports/ci-report.json#${dest}#"
+  } > "$script"
+  [ -s "$script" ] || return 1
+  grep -qF 'moon ci ":${gate##*/}" || status=$?' "$script" || return 1
+  grep -qF 'exit "$status"' "$script" || return 1
+
+  set +e
+  PLANTED_STATUS=7 bash "$script" > "$out" 2> "$err"
+  status=$?
+  set -e
+  [ "$status" -eq 7 ] || return 1
+  if grep -qF 'moon ci wrote no report' "$err"; then return 1; fi
+  [ -f "$dest" ] && [ -s "$dest" ] || return 1
+
+  set +e
+  PLANTED_STATUS=0 bash "$script" > "$out" 2> "$err"
+  control=$?
+  set -e
+  [ "$control" -eq 0 ] || return 1
+  return 0
+}
+
 check 'gate containment and failure path unchanged' pass containment_fixture
 check 'gate image layers use the Actions cache' pass cached_image_fixture
 check 'nightly wires a real SLOW-list job' pass nightly_slow_wiring
 check 'SLOW collector extracts the exact list' pass slow_list_fixture
+check 'a planted gate failure still blocks' pass planted_gate_failure
