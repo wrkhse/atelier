@@ -49,7 +49,7 @@ jobs:
       # reads files in the checkout: no shell, no edits, no web.
       OPENCODE_CONFIG_CONTENT: >-
         {"small_model":"opencode/deepseek-v4.1-flash-free",
-        "agents":{"build":{"steps":150}},
+        "agents":{"build":{"steps":60}},
         "permission":{"read":"allow","bash":"deny","edit":"deny",
         "external_directory":"deny","webfetch":"deny","websearch":"deny",
         "question":"deny","doom_loop":"deny","grep":"deny","glob":"deny"}}
