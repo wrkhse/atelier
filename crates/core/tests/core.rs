@@ -729,7 +729,7 @@ fn verdict_fails_when_a_required_check_has_no_result() {
 }
 
 #[test]
-fn verdict_accepts_a_skipped_required_check() {
+fn verdict_refuses_a_skipped_required_check() {
     let skipped = Results {
         version: 1,
         commit: "abc123".to_owned(),
@@ -752,8 +752,21 @@ fn verdict_accepts_a_skipped_required_check() {
         ..skipped.clone()
     };
 
-    assert_eq!(verdict(&skipped, &["moon".to_owned()]), Verdict::Pass);
+    assert_eq!(verdict(&skipped, &["moon".to_owned()]), Verdict::Fail);
     assert_eq!(verdict(&missing, &["moon".to_owned()]), Verdict::Fail);
+
+    let passing = Results {
+        modules: vec![ModuleResult {
+            status: Status::Pass,
+            ..skipped
+                .modules
+                .first()
+                .expect("one module")
+                .clone()
+        }],
+        ..skipped.clone()
+    };
+    assert_eq!(verdict(&passing, &["moon".to_owned()]), Verdict::Pass);
 }
 
 #[test]
@@ -780,6 +793,7 @@ fn config_refuses_unknown_module_in_check_policy() {
 
 #[test]
 fn config_refuses_duplicate_sections() {
+    const CHECKS: &str = "\n[checks]\nrun = [\"moon\"]\nrequired = [\"moon\"]\n";
     let atelier = format!("{PLAN_EXAMPLE}\n[atelier]\nversion = 1\n");
     let error = parse(&atelier).expect_err("duplicate section is refused");
     assert_eq!(
@@ -787,7 +801,6 @@ fn config_refuses_duplicate_sections() {
         "invalid config: duplicate section [atelier]"
     );
 
-    const CHECKS: &str = "\n[checks]\nrun = [\"moon\"]\nrequired = [\"moon\"]\n";
     let checks = format!("{PLAN_EXAMPLE}{CHECKS}{CHECKS}");
     let error = parse(&checks).expect_err("duplicate section is refused");
     assert_eq!(

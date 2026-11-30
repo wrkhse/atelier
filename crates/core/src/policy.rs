@@ -13,8 +13,10 @@ pub enum Verdict {
 ///
 /// With an empty `required` list, any module reporting `Fail` fails the
 /// verdict. With a non-empty list, every named module must have a result
-/// whose status is `Status::Pass` or `Status::Skipped`: a missing or
-/// `Fail` result for a required name fails the verdict.
+/// whose status is exactly `Status::Pass`: a missing, `Status::Skipped`
+/// or `Status::Fail` result for a required name fails the verdict.
+/// `Skipped` means the project did not select that check, so it can
+/// never satisfy a required entry.
 #[must_use]
 pub fn verdict(results: &Results, required: &[String]) -> Verdict {
     if required.is_empty() {
@@ -31,8 +33,7 @@ pub fn verdict(results: &Results, required: &[String]) -> Verdict {
 
     for name in required {
         let passes = results.modules.iter().any(|result| {
-            name == &result.name
-                && (result.status == Status::Pass || result.status == Status::Skipped)
+            name == &result.name && result.status == Status::Pass
         });
         if !passes {
             return Verdict::Fail;
