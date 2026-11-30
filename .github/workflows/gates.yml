@@ -70,6 +70,18 @@ jobs:
       - name: Named speed fixtures
         shell: bash
         run: bash .github/scripts/test-speed-fixtures.sh
+      # The gate image's compiled tools are cached as image layers, not as a
+      # runtime mount. This builds the same image run.sh would build; run.sh
+      # loads it instead of rebuilding, and containment is untouched.
+      - uses: docker/setup-buildx-action@b5ca514318bd6ebac0fb2aedd5d36ec1b5c232a2 # v3.10.0
+      - uses: docker/build-push-action@14487ce63c7a62a4a324b0bfb37086795e31c6c1 # v6.16.0
+        with:
+          context: .github/ci
+          file: .github/ci/Dockerfile
+          tags: atelier-gates
+          load: true
+          cache-from: type=gha,scope=atelier-gates
+          cache-to: type=gha,mode=max,scope=atelier-gates,ignore-error=true
       - name: Prove a failing shard fails this check
         if: ${{ matrix.gate == 'test' || matrix.gate == 'mutants' }}
         run: bash .github/scripts/test-shard-aggregation.sh

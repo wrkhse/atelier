@@ -146,6 +146,21 @@ drops its credential, and the reporter, a plain file, at `/binary`. Only
 plain files and folders cross back to the runner, into
 `atelier-reports/container/`; links `docker cp` would keep are deleted.
 
+### The image layer cache
+
+`gates.yml` builds the gate image before the gate step with pinned
+`docker/setup-buildx-action` and `docker/build-push-action` steps. The
+build uses the Actions cache, `type=gha` with scope `atelier-gates`: the
+cache holds image layers, the compiled tools in `Dockerfile`, never a
+runtime volume. `load: true` puts that image in the runner's daemon under
+the same `atelier-gates` tag `run.sh` uses, and `run.sh` builds only when
+that image is absent. Nothing about a running container changes:
+`create()` still passes exactly the declared read-only mounts, and
+`contained.jq` still checks every container `run.sh` starts. A cache
+export failure is non-fatal (`ignore-error=true`), but a build failure
+still fails the job. Other `run.sh` callers, such as `metrics.yml`, do not
+prebuild the image and take `run.sh`'s plain build.
+
 ## Reports
 
 The gate container runs `moon ci` for its one task. A gate container that
