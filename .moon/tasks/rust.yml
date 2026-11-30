@@ -9,7 +9,9 @@ tasks:
   clippy:
     command: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
   test:
-    command: cargo test --workspace --all-features --locked
+    script: |
+      root=$(dirname "$(cargo locate-project --workspace --message-format plain)")
+      bash "$root/.moon/scripts/test.sh"
   kani:
     command: cargo kani --workspace
   miri:

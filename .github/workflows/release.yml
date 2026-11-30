@@ -90,12 +90,15 @@ jobs:
           stage="$RUNNER_TEMP/stage"
           rm -rf "$stage"
           mkdir -p "$stage/.moon/tasks" "$stage/.moon/scripts" "$stage/bin"
+          mkdir -p "$stage/.github/ci"
 
           # Consumers define their own project mappings in .moon/workspace.yml.
           cp .moon/tasks/rust.yml "$stage/.moon/tasks/rust.yml"
           cp .moon/toolchains.yml "$stage/.moon/toolchains.yml"
           cp .moon/scripts/msrv.sh "$stage/.moon/scripts/msrv.sh"
           cp .moon/scripts/mutants.sh "$stage/.moon/scripts/mutants.sh"
+          cp .moon/scripts/test.sh "$stage/.moon/scripts/test.sh"
+          cp .github/ci/shards.sh "$stage/.github/ci/shards.sh"
           cp .prototools "$stage/.prototools"
           cp "target/$TARGET/release/atelier-reporter" "$stage/bin/atelier-reporter"
           cp "target/$TARGET/release/atelier-metrics" "$stage/bin/atelier-metrics"
@@ -108,6 +111,8 @@ jobs:
             .moon/toolchains.yml \
             .moon/scripts/msrv.sh \
             .moon/scripts/mutants.sh \
+            .moon/scripts/test.sh \
+            .github/ci/shards.sh \
             .prototools \
             bin/atelier-reporter \
             bin/atelier-metrics \
@@ -135,6 +140,8 @@ jobs:
             .moon/toolchains.yml \
             .moon/scripts/msrv.sh \
             .moon/scripts/mutants.sh \
+            .moon/scripts/test.sh \
+            .github/ci/shards.sh \
             .prototools \
             bin/atelier-reporter \
             bin/atelier-metrics \
@@ -155,6 +162,8 @@ jobs:
           cd "$consumer"
           git init -q -b main
           cp -R "$unpacked/.moon/tasks" "$unpacked/.moon/scripts" .moon/
+          mkdir -p .github/ci
+          cp "$unpacked/.github/ci/shards.sh" .github/ci/shards.sh
           cp "$unpacked/.moon/toolchains.yml" .moon/
           cp "$unpacked/.prototools" .
 
