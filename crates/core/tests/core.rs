@@ -31,10 +31,7 @@ runner = "moon ci"
 const REAL_INSPECT: &str = include_str!("../../../.github/ci/inspection.json");
 
 fn unique_dir(label: &str) -> PathBuf {
-    let dir = env::temp_dir().join(format!(
-        "atelier-core-test-{}-{label}",
-        process::id(),
-    ));
+    let dir = env::temp_dir().join(format!("atelier-core-test-{}-{label}", process::id(),));
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).expect("create test directory");
     dir
@@ -101,6 +98,26 @@ fn affected_plan_returns_only_moon_for_a_rust_file() {
     let names = affected(&preset.modules, &changes);
 
     assert_eq!(names, ["moon".to_owned()]);
+}
+
+#[test]
+fn affected_plan_returns_moon_for_a_path_under_moon() {
+    let preset = rust();
+    let changes = [PathBuf::from("crates/core/.moon/tasks.toml")];
+
+    let names = affected(&preset.modules, &changes);
+
+    assert_eq!(names, ["moon".to_owned()]);
+}
+
+#[test]
+fn affected_plan_returns_no_modules_for_a_docs_only_path() {
+    let preset = rust();
+    let changes = [PathBuf::from("docs/GLOSSARY.md")];
+
+    let names = affected(&preset.modules, &changes);
+
+    assert!(names.is_empty());
 }
 
 struct Passing;

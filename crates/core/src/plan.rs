@@ -8,9 +8,11 @@ use crate::ModuleSpec;
 
 /// Names the modules affected by `changes`, sorted and without duplicates.
 ///
-/// A change affects a module when its path equals a watched pattern or ends
-/// with it, after a leading `**/` and a trailing `/` are stripped. Modules
-/// with no matching change are absent; the caller reports them as skipped.
+/// A change affects a module when its path matches a watched pattern: a
+/// '**/*.rs' pattern matches a path ending in '.rs', a trailing-slash
+/// pattern matches a path in that directory, and a plain name matches the
+/// last path component. Modules with no matching change are absent; the
+/// caller reports them as skipped.
 #[must_use]
 pub fn affected(modules: &[ModuleSpec], changes: &[PathBuf]) -> Vec<String> {
     let mut names = BTreeSet::new();
@@ -28,13 +30,21 @@ pub fn affected(modules: &[ModuleSpec], changes: &[PathBuf]) -> Vec<String> {
 }
 
 fn watches(module: &ModuleSpec, change: &Path) -> bool {
-    let path = change.to_string_lossy();
-    let text: &str = path.as_ref();
+    let text = change.to_string_lossy();
+    module.files.iter().any(|pattern| match_pattern(pattern, text.as_ref()))
+}
 
-    module.files.iter().any(|pattern| {
-        let watched = pattern.strip_prefix("**/").unwrap_or(pattern);
-        let watched = watched.strip_suffix('/').unwrap_or(watched);
-
-        text == watched || text.ends_with(watched)
-    })
+fn match_pattern(pattern: &str, path: &str) -> bool {
+    if let Some(rest) = pattern.strip_prefix("**/") {
+        if let Some(suffix) = rest.strip_prefix('*') {
+            return path.ends_with(suffix);
+        }
+        return path == rest || path.ends_with(&format!("/{rest}"));
+    }
+    if let Some(directory) = pattern.strip_suffix('/') {
+        return path == directory
+            || path.starts_with(&format!("{directory}/"))
+            || path.contains(&format!("/{directory}/"));
+    }
+    path == pattern || path.ends_with(&format!("/{pattern}"))
 }

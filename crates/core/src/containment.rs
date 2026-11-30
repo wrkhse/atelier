@@ -98,8 +98,21 @@ fn check(root: &Map<String, Value>) -> Result<(), ContainmentError> {
 
     let memory = expect_u64(host, "Memory")?;
     let swap = expect_u64(host, "MemorySwap")?;
+    if memory == 0 {
+        return Err(invalid("Memory is 0, expected a positive limit"));
+    }
     if memory != swap {
         return Err(invalid(format!("Memory is {memory}, expected {swap}")));
+    }
+
+    let nano_cpus = expect_u64(host, "NanoCpus")?;
+    if nano_cpus == 0 {
+        return Err(invalid("NanoCpus is 0, expected a positive limit"));
+    }
+    for field in ["CpuQuota", "CpuPeriod"] {
+        if optional_u64(host, field)? == Some(0) {
+            return Err(invalid(format!("{field} is 0, expected a positive limit")));
+        }
     }
 
     let mounts = expect_array(root, "Mounts")?;
@@ -112,6 +125,14 @@ fn check(root: &Map<String, Value>) -> Result<(), ContainmentError> {
         if writable {
             return Err(invalid(format!(
                 "Mounts[{index}].RW is true, expected false",
+            )));
+        }
+
+        let source = expect_str(entry, "Source")?;
+        let destination = expect_str(entry, "Destination")?;
+        if exposes_secret(source) || exposes_secret(destination) {
+            return Err(invalid(format!(
+                "Mounts[{index}] exposes a socket or credentials"
             )));
         }
     }
@@ -163,6 +184,30 @@ fn expect_u64(object: &Map<String, Value>, field: &str) -> Result<u64, Containme
     value
         .as_u64()
         .ok_or_else(|| invalid(format!("{field} is not an unsigned integer")))
+}
+
+/// Reads an unsigned field only when the inspect contains it.
+fn optional_u64(
+    object: &Map<String, Value>,
+    field: &str,
+) -> Result<Option<u64>, ContainmentError> {
+    let Some(value) = object.get(field) else {
+        return Ok(None);
+    };
+
+    let number = value
+        .as_u64()
+        .ok_or_else(|| invalid(format!("{field} is not an unsigned integer")))?;
+
+    Ok(Some(number))
+}
+
+fn exposes_secret(path: &str) -> bool {
+    ["docker.sock", "credentials", ".ssh"]
+        .iter()
+        .any(|needle| path.contains(needle))
+        || path.ends_with("/token")
+        || path.ends_with("/tokens")
 }
 
 fn expect_array<'a>(
@@ -302,6 +347,73 @@ mod tests {
         assert_eq!(
             error.to_string(),
             "invalid container inspect: User is 0:0, expected 10001:10001"
+        );
+        fs::remove_file(&path).expect("remove inspect");
+    }
+
+    #[test]
+    fn zero_nano_cpus_fails_by_name() {
+        let mutated = REAL.replacen("\"NanoCpus\": 3000000000", "\"NanoCpus\": 0", 1);
+        let path = written("nano-cpus", &mutated);
+
+        let error = verify_inspect(&path).expect_err("zero NanoCpus fails");
+
+        assert_eq!(
+            error.to_string(),
+            "invalid container inspect: NanoCpus is 0, expected a positive limit"
+        );
+        fs::remove_file(&path).expect("remove inspect");
+    }
+
+    #[test]
+    fn zero_memory_fails_by_name() {
+        let mutated = REAL.replacen("\"Memory\": 14611906560", "\"Memory\": 0", 1);
+        let path = written("memory", &mutated);
+
+        let error = verify_inspect(&path).expect_err("zero Memory fails");
+
+        assert_eq!(
+            error.to_string(),
+            "invalid container inspect: Memory is 0, expected a positive limit"
+        );
+        fs::remove_file(&path).expect("remove inspect");
+    }
+
+    #[test]
+    fn a_docker_socket_mount_fails_by_name() {
+        let mutated = REAL
+            .replacen(
+                "        }\n      ],",
+                r#"        },
+        {
+          "Type": "bind",
+          "Source": "/var/run/docker.sock",
+          "Target": "/var/run/docker.sock",
+          "ReadOnly": true
+        }
+      ],"#,
+                1,
+            )
+            .replacen(
+                "      }\n    ]",
+                r#"      },
+      {
+        "Type": "bind",
+        "Source": "/var/run/docker.sock",
+        "Destination": "/var/run/docker.sock",
+        "RW": false,
+        "Propagation": "rprivate"
+      }
+    ]"#,
+                1,
+            );
+        let path = written("socket-mount", &mutated);
+
+        let error = verify_inspect(&path).expect_err("a docker.sock mount fails");
+
+        assert_eq!(
+            error.to_string(),
+            "invalid container inspect: Mounts[1] exposes a socket or credentials"
         );
         fs::remove_file(&path).expect("remove inspect");
     }

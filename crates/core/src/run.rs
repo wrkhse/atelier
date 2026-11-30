@@ -40,7 +40,7 @@ pub fn run_all(
 }
 
 /// Inserts modules into a stage-ordered list; ties keep their input order.
-fn stage_order(modules: &[&dyn Module]) -> Vec<&dyn Module> {
+fn stage_order<'a>(modules: &'a [&'a dyn Module]) -> Vec<&'a dyn Module> {
     let mut ordered: Vec<&dyn Module> = Vec::with_capacity(modules.len());
 
     for module in modules {

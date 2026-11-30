@@ -5,6 +5,7 @@
 
 use std::fmt;
 use std::fs;
+use std::io::Read;
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
@@ -25,7 +26,7 @@ pub enum Status {
 }
 
 /// One module's outcome, with the evidence gathered while checking it.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ModuleResult {
     pub name: String,
     pub check: String,
@@ -38,7 +39,7 @@ pub struct ModuleResult {
 }
 
 /// One recorded run. `version` is the contract version of this file.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Results {
     pub version: u32,
     pub commit: String,
@@ -95,7 +96,25 @@ pub fn read(path: &Path) -> Result<Results, ResultsError> {
         return Err(ResultsError::NotRegular);
     }
 
-    let size = metadata.len();
+    let text = read_bounded(path)?;
+
+    serde_json::from_str(&text)
+        .map_err(|error| ResultsError::Invalid(format!("invalid json: {error}")))
+}
+
+/// Reads at most one byte past the limit, so an oversized file is refused
+/// without loading all of it into memory.
+fn read_bounded(path: &Path) -> Result<String, ResultsError> {
+    let file = fs::File::open(path)
+        .map_err(|error| ResultsError::Invalid(format!("unreadable: {error}")))?;
+    let mut limited = file.take(MAX_RESULTS_BYTES.saturating_add(1));
+    let mut raw = Vec::new();
+
+    limited
+        .read_to_end(&mut raw)
+        .map_err(|error| ResultsError::Invalid(format!("unreadable: {error}")))?;
+
+    let size = u64::try_from(raw.len()).map_err(|_| ResultsError::TooLarge)?;
 
     if size == 0 {
         return Err(ResultsError::Empty);
@@ -105,11 +124,7 @@ pub fn read(path: &Path) -> Result<Results, ResultsError> {
         return Err(ResultsError::TooLarge);
     }
 
-    let text = fs::read_to_string(path)
-        .map_err(|error| ResultsError::Invalid(format!("unreadable: {error}")))?;
-
-    serde_json::from_str(&text)
-        .map_err(|error| ResultsError::Invalid(format!("invalid json: {error}")))
+    String::from_utf8(raw).map_err(|_| ResultsError::Invalid("not utf8".to_owned()))
 }
 
 /// Writes `results` to `path` as pretty JSON with exactly one trailing
