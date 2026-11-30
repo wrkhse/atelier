@@ -6,6 +6,10 @@ fail() {
   exit 1
 }
 
+if [[ "${ATELIER_MUTANTS_SCOPE:-}" == full ]]; then
+  exec cargo mutants --timeout 120 --jobs 3
+fi
+
 diff=${ATELIER_MUTANTS_DIFF:-}
 
 if [[ ! -f "$diff" || ! -s "$diff" ]]; then
