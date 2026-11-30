@@ -24,3 +24,40 @@ jobs:
     permissions:
       contents: read
     uses: ./.github/workflows/docs.yml
+
+  nextest-slow:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    env:
+      NO_COLOR: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # v1
+        with:
+          toolchain: 1.100.0
+      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2
+        with:
+          tool: cargo-nextest@0.9.152
+      - name: Run nextest with the slow profile
+        shell: bash
+        env:
+          NEXTEST_PROFILE: slow
+        run: |
+          set -euo pipefail
+          mkdir -p ${{ runner.temp }}/nextest-slow
+          cargo nextest run --workspace --all-features --locked 2>&1 | tee $RUNNER_TEMP/nextest-slow/nextest.log
+      - name: Collect the SLOW list
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: bash .github/scripts/collect-nextest-slow.sh $RUNNER_TEMP/nextest-slow/nextest.log $RUNNER_TEMP/nextest-slow/slow.txt
+      - name: Upload the SLOW list
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: nextest-slow-list
+          path: ${{ runner.temp }}/nextest-slow/slow.txt
+          if-no-files-found: error

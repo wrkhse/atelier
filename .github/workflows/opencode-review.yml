@@ -34,6 +34,9 @@ jobs:
       - name: Test PR reduction on fixtures
         shell: bash
         run: bash .github/scripts/test-reduction.sh
+      - name: Test gate cache and nightly SLOW list on fixtures
+        shell: bash
+        run: bash .github/scripts/test-cache-slow.sh
 
   review:
     needs: [gather-test]

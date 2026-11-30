@@ -1,0 +1,6 @@
+# Nightly slow-test report. The named profile keeps the low threshold out of
+# the default profile that cargo-mutants uses in the gate container. A slow
+# test is reported, never terminated, and never changes a gate verdict.
+[profile.slow]
+slow-timeout = "5s"
+final-status-level = "slow"
