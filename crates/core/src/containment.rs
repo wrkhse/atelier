@@ -124,12 +124,10 @@ fn check_env(object: &Map<String, Value>) -> Result<(), ContainmentError> {
             .map_or(text, |(name, _)| name)
             .to_ascii_uppercase();
 
-        if ["TOKEN", "SECRET", "PASSWORD", "CREDENTIAL", "SOCK"]
+        if ["TOKEN", "SECRET", "PASSWORD", "CREDENTIAL", "SOCK", "KEY"]
             .iter()
             .any(|&needle| name.contains(needle))
-            || name
-                .split('_')
-                .any(|token| token == "KEY" || token == "PAT")
+            || (name.contains("PAT") && name != "PATH")
         {
             return Err(invalid(format!("Env[{index}] exposes credentials")));
         }
@@ -195,6 +193,20 @@ fn check_mounts(root: &Map<String, Value>) -> Result<(), ContainmentError> {
             if protected_root(path) {
                 return Err(invalid(format!(
                     "Mounts[{index}].{field} is a protected root"
+                )));
+            }
+
+            if field == "Source" {
+                if !path.starts_with("/home/runner/work/") {
+                    return Err(invalid(format!(
+                        "Mounts[{index}].{field} source is not permitted"
+                    )));
+                }
+            } else if !["/reports", "/binary", "/source", "/head-in"]
+                .contains(&path)
+            {
+                return Err(invalid(format!(
+                    "Mounts[{index}].{field} destination is not permitted"
                 )));
             }
         }

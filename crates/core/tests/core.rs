@@ -41,16 +41,14 @@ runner = "moon ci"
 const REAL_INSPECT: &str = include_str!("../../../.github/ci/inspection.json");
 
 fn unique_dir(label: &str) -> Result<PathBuf, std::io::Error> {
-    let dir = env::temp_dir()
-        .join(format!("atelier-core-test-{}-{label}", process::id()));
+    let dir = env::temp_dir().join(format!("atelier-core-test-{}-{label}", process::id()));
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir)?;
     Ok(dir)
 }
 
 #[test]
-fn config_parses_the_example_and_names_an_unknown_key_and_short_digest()
-    -> TestResult {
+fn config_parses_the_example_and_names_an_unknown_key_and_short_digest() -> TestResult {
     let config = parse(PLAN_EXAMPLE).expect("example config parses");
 
     assert_eq!(config.version, 1);
@@ -301,10 +299,7 @@ fn run_all_orders_stages_names_checks_and_skips_unaffected_modules() -> TestResu
 
     let results = run_all(&modules, &ctx, &[]);
 
-    let names: Vec<&str> = results
-        .iter()
-        .map(|result| result.name.as_str())
-        .collect();
+    let names: Vec<&str> = results.iter().map(|result| result.name.as_str()).collect();
     assert_eq!(names, ["quick", "untouched", "review"]);
 
     let ran = results.first().expect("quick result");
@@ -344,11 +339,7 @@ fn run_all_names_a_failed_module_in_one_finding() -> TestResult {
     Ok(())
 }
 
-fn inspect_path(
-    dir: &Path,
-    label: &str,
-    content: &str,
-) -> Result<PathBuf, std::io::Error> {
+fn inspect_path(dir: &Path, label: &str, content: &str) -> Result<PathBuf, std::io::Error> {
     let path = dir.join(format!("{label}.json"));
     fs::write(&path, content)?;
     Ok(path)
@@ -357,9 +348,7 @@ fn inspect_path(
 fn assert_inspect_error(path: &Path, expected: &str) -> TestResult {
     let error = verify_inspect(path)
         .err()
-        .ok_or_else(|| {
-            std::io::Error::other("mutated inspect unexpectedly passed")
-        })?;
+        .ok_or_else(|| std::io::Error::other("mutated inspect unexpectedly passed"))?;
     assert_eq!(
         error.to_string(),
         format!("invalid container inspect: {expected}")
@@ -451,6 +440,36 @@ fn containment_refuses_api_key_env_name() -> TestResult {
     let path = inspect_path(&dir, "api-key", &mutated)?;
 
     assert_inspect_error(&path, "Env[0] exposes credentials")?;
+    fs::remove_dir_all(&dir).expect("remove test directory");
+    Ok(())
+}
+
+#[test]
+fn containment_refuses_unseparated_key_names() -> TestResult {
+    let dir = unique_dir("containment-unseparated-key")?;
+    let mutated = REAL_INSPECT.replacen(
+        r#""Config": {"#,
+        r#""Config": { "Env": ["APIKEY=abc"],"#,
+        1,
+    );
+    let path = inspect_path(&dir, "unseparated-key", &mutated)?;
+
+    assert_inspect_error(&path, "Env[0] exposes credentials")?;
+    fs::remove_dir_all(&dir).expect("remove test directory");
+    Ok(())
+}
+
+#[test]
+fn containment_refuses_unpermitted_mount_source() -> TestResult {
+    let dir = unique_dir("containment-mount-source")?;
+    let mutated = REAL_INSPECT.replacen(
+        "/home/runner/work/_temp/atelier-reports",
+        "/home/runner/other/reports",
+        2,
+    );
+    let path = inspect_path(&dir, "mount-source", &mutated)?;
+
+    assert_inspect_error(&path, "Mounts[0].Source source is not permitted")?;
     fs::remove_dir_all(&dir).expect("remove test directory");
     Ok(())
 }
@@ -551,8 +570,7 @@ bogus = ["moon"]
 "#;
 
     let config =
-        parse(&format!("{PLAN_EXAMPLE}{CHECKS}"))
-            .expect("check restriction config parses");
+        parse(&format!("{PLAN_EXAMPLE}{CHECKS}")).expect("check restriction config parses");
 
     assert_eq!(config.checks.run, ["moon".to_owned()]);
     assert_eq!(config.checks.required, ["moon".to_owned()]);
@@ -729,6 +747,35 @@ fn verdict_fails_when_a_required_check_has_no_result() {
 }
 
 #[test]
+fn verdict_accepts_a_skipped_required_check() -> TestResult {
+    let skipped = Results {
+        version: 1,
+        commit: "abc123".to_owned(),
+        base: "main".to_owned(),
+        target: "head".to_owned(),
+        atelier_version: "0.2.0-rc.2".to_owned(),
+        binary_digest: DIGEST.to_owned(),
+        modules: vec![ModuleResult {
+            name: "moon".to_owned(),
+            check: "moon".to_owned(),
+            status: Status::Skipped,
+            elapsed_ms: 0,
+            findings: Vec::new(),
+            measurements: Vec::new(),
+            reason: Some("not selected by the project check policy".to_owned()),
+        }],
+    };
+    let missing = Results {
+        modules: Vec::new(),
+        ..skipped.clone()
+    };
+
+    assert_eq!(verdict(&skipped, &["moon".to_owned()]), Verdict::Pass);
+    assert_eq!(verdict(&missing, &["moon".to_owned()]), Verdict::Fail);
+    Ok(())
+}
+
+#[test]
 fn config_accepts_explicit_empty_check_lists() {
     let config = parse(&format!(
         "{PLAN_EXAMPLE}\n[checks]\nrun = []\nrequired = []\n"
@@ -748,4 +795,23 @@ fn config_refuses_unknown_module_in_check_policy() {
         error.to_string(),
         "invalid config: unknown module moom in [checks]"
     );
+}
+
+#[test]
+fn config_refuses_duplicate_sections() -> TestResult {
+    let atelier = format!("{PLAN_EXAMPLE}\n[atelier]\nversion = 1\n");
+    let error = parse(&atelier).expect_err("duplicate section is refused");
+    assert_eq!(
+        error.to_string(),
+        "invalid config: duplicate section [atelier]"
+    );
+
+    const CHECKS: &str = "\n[checks]\nrun = [\"moon\"]\nrequired = [\"moon\"]\n";
+    let checks = format!("{PLAN_EXAMPLE}{CHECKS}{CHECKS}");
+    let error = parse(&checks).expect_err("duplicate section is refused");
+    assert_eq!(
+        error.to_string(),
+        "invalid config: duplicate section [checks]"
+    );
+    Ok(())
 }

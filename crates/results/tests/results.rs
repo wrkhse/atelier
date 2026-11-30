@@ -193,6 +193,25 @@ fn a_run_without_modules_is_invalid() {
 }
 
 #[test]
+fn read_refuses_duplicate_module_names() {
+    let dir = scratch("duplicate-names");
+    let path = dir.join("v1.json");
+    let mut results = sample();
+    let duplicate = results.modules[0].clone();
+    results.modules.push(duplicate);
+
+    write(&path, &results).expect("write results");
+    let refused = read(&path).err();
+
+    assert!(matches!(
+        &refused,
+        Some(ResultsError::Invalid(reason)) if reason.contains("duplicate module")
+    ));
+
+    fs::remove_dir_all(&dir).expect("remove scratch folder");
+}
+
+#[test]
 fn results_path_is_the_versioned_contract() {
     assert_eq!(RESULTS_PATH, "results/v1.json");
 }

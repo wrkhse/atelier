@@ -2,6 +2,7 @@
 
 use std::fmt;
 use std::fs;
+use std::io::ErrorKind;
 use std::path::Path;
 
 /// The workflow template, with `${PIN}`, `${DIGEST}` and `${COMMAND}` tokens.
@@ -43,7 +44,8 @@ pub fn render(pin: &str, digest: &str, command: &str) -> String {
 /// # Errors
 ///
 /// `AttachError` names the path and reason when a parent folder cannot be
-/// created or the workflow cannot be written. Writing the same content again
+/// created, the existing workflow cannot be inspected or is not a regular
+/// file, or the workflow cannot be written. Writing the same content again
 /// leaves the file unchanged.
 pub fn write_file(root: &Path, content: &str) -> Result<(), AttachError> {
     let path = root.join(WORKFLOW_PATH);
@@ -53,6 +55,18 @@ pub fn write_file(root: &Path, content: &str) -> Result<(), AttachError> {
 
     fs::create_dir_all(parent)
         .map_err(|error| failed(format!("cannot create {}: {error}", parent.display())))?;
+
+    match fs::symlink_metadata(&path) {
+        Ok(metadata) if !metadata.file_type().is_file() => {
+            return Err(failed(format!("{} is not a regular file", path.display())));
+        }
+        Ok(_) => {}
+        Err(error) if error.kind() == ErrorKind::NotFound => {}
+        Err(error) => {
+            return Err(failed(format!("cannot inspect {}: {error}", path.display())));
+        }
+    }
+
     fs::write(&path, content)
         .map_err(|error| failed(format!("cannot write {}: {error}", path.display())))
 }
@@ -66,9 +80,8 @@ pub fn write_file(root: &Path, content: &str) -> Result<(), AttachError> {
 /// it names the path when the bytes differ from the template.
 pub fn check_file(root: &Path, content: &str) -> Result<(), AttachError> {
     let path = root.join(WORKFLOW_PATH);
-    let metadata = fs::symlink_metadata(&path).map_err(|error| {
-        failed(format!("cannot inspect {}: {error}", path.display()))
-    })?;
+    let metadata = fs::symlink_metadata(&path)
+        .map_err(|error| failed(format!("cannot inspect {}: {error}", path.display())))?;
     if !metadata.file_type().is_file() {
         return Err(failed(format!("{} is not a regular file", path.display())));
     }

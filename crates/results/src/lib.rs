@@ -8,6 +8,7 @@
 //! invalid UTF-8 or JSON, an unknown version, or a run with no modules.
 //! [`write`] emits pretty JSON with one trailing newline.
 
+use std::collections::HashSet;
 use std::fmt;
 use std::fs::{self, File};
 use std::io::Read;
@@ -142,6 +143,16 @@ fn parse(raw: &[u8]) -> Result<Results, ResultsError> {
 
     if results.modules.is_empty() {
         return Err(ResultsError::Invalid("results have no modules".to_owned()));
+    }
+
+    let mut names = HashSet::new();
+    for module in &results.modules {
+        if !names.insert(&module.name) {
+            return Err(ResultsError::Invalid(format!(
+                "duplicate module {}",
+                module.name
+            )));
+        }
     }
 
     Ok(results)
