@@ -59,8 +59,8 @@ fn read_bounded_config(path: &Path) -> Result<String, String> {
         return Err("atelier.toml is not a regular file".to_owned());
     }
 
-    let file = fs::File::open(path)
-        .map_err(|error| format!("could not read atelier.toml: {error}"))?;
+    let file =
+        fs::File::open(path).map_err(|error| format!("could not read atelier.toml: {error}"))?;
     let mut limited = file.take(MAX_CONFIG_BYTES.saturating_add(1));
     let mut raw = Vec::new();
     let count = limited
@@ -71,8 +71,7 @@ fn read_bounded_config(path: &Path) -> Result<String, String> {
         return Err("atelier.toml exceeds 4194304 bytes".to_owned());
     }
 
-    String::from_utf8(raw)
-        .map_err(|error| format!("atelier.toml is not utf8: {error}"))
+    String::from_utf8(raw).map_err(|error| format!("atelier.toml is not utf8: {error}"))
 }
 
 /// Parse the atelier.toml config and print affected module names as compact JSON.
@@ -112,10 +111,7 @@ mod tests {
     use super::*;
 
     fn temp_dir(label: &str) -> PathBuf {
-        let dir = env::temp_dir().join(format!(
-            "atelier-config-{}-{label}",
-            std::process::id()
-        ));
+        let dir = env::temp_dir().join(format!("atelier-config-{}-{label}", std::process::id()));
         fs::create_dir_all(&dir).expect("create temp dir");
         dir
     }

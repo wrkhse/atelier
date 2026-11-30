@@ -197,9 +197,7 @@ fn check_mounts(root: &Map<String, Value>) -> Result<(), ContainmentError> {
                 )));
             }
             if has_parent_component(path) {
-                return Err(invalid(format!(
-                    "Mounts[{index}].{field} escapes its root"
-                )));
+                return Err(invalid(format!("Mounts[{index}].{field} escapes its root")));
             }
 
             if field == "Source" {
@@ -433,16 +431,14 @@ mod tests {
 
     #[test]
     fn source_rejects_parent_components() {
-        let dir = env::temp_dir().join(format!(
-            "atelier-containment-parent-{}",
-            process::id()
-        ));
+        let dir = env::temp_dir().join(format!("atelier-containment-parent-{}", process::id()));
         fs::create_dir_all(&dir).expect("create temp dir");
 
         assert!(has_parent_component("/home/runner/work/../../etc"));
-        assert!(
-            !permitted_source("/home/runner/work/../../etc", "/home/runner/work/")
-        );
+        assert!(!permitted_source(
+            "/home/runner/work/../../etc",
+            "/home/runner/work/"
+        ));
 
         fs::remove_dir_all(&dir).expect("remove temp dir");
     }
@@ -450,10 +446,7 @@ mod tests {
     #[test]
     #[cfg(unix)]
     fn source_rejects_symlink_escape() {
-        let root = env::temp_dir().join(format!(
-            "atelier-containment-symlink-{}",
-            process::id()
-        ));
+        let root = env::temp_dir().join(format!("atelier-containment-symlink-{}", process::id()));
         let inside = root.join("inside");
         fs::create_dir_all(&inside).expect("create inside dir");
         symlink("/etc", root.join("link")).expect("create symlink");
@@ -468,19 +461,16 @@ mod tests {
 
     #[test]
     fn source_accepts_a_workspace_path() {
-        let dir = env::temp_dir().join(format!(
-            "atelier-containment-workspace-{}",
-            process::id()
-        ));
+        let dir = env::temp_dir().join(format!("atelier-containment-workspace-{}", process::id()));
         fs::create_dir_all(&dir).expect("create temp dir");
 
-        assert!(!has_parent_component("/home/runner/work/_temp/atelier-reports"));
-        assert!(
-            permitted_source(
-                "/home/runner/work/_temp/atelier-reports",
-                "/home/runner/work/",
-            )
-        );
+        assert!(!has_parent_component(
+            "/home/runner/work/_temp/atelier-reports"
+        ));
+        assert!(permitted_source(
+            "/home/runner/work/_temp/atelier-reports",
+            "/home/runner/work/",
+        ));
 
         fs::remove_dir_all(&dir).expect("remove temp dir");
     }
