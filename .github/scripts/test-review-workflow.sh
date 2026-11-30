@@ -50,6 +50,46 @@ review_runs_on_failure() {
   ' "$1"
 }
 
+# An unbound MERGE AS IS verdict cannot satisfy the review gate: jq rejects
+# it and the review job still runs the posted-verdict enforcement step.
+unbound_verdict_blocks_review() {
+  local file="$1" program="$root/.github/scripts/enforce-review-verdict.jq"
+  local marker='<!-- opencode-review -->'
+  local head=0123456789abcdef0123456789abcdef01234567
+  local base=1111111111111111111111111111111111111111
+  local bodyhash=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+  local body comment status
+
+  # One bot comment, one verdict line and a non-meta fourth line: no binding
+  # meta line, so enforcement must reject the verdict.
+  body=$(printf '%s\n%s\n%s\n%s\n' "$marker" '**Verdict: MERGE AS IS**' \
+    'reviewer' 'not a meta line')
+  comment=$(jq -nc --argjson id 200 --argjson author 41898282 \
+    --arg body "$body" '{id:$id, user:{id:$author}, body:$body}')
+
+  set +e
+  printf '%s\n' "$comment" | jq -rs \
+    --arg marker "$marker" --argjson author 41898282 \
+    --arg head "$head" --arg base "$base" --arg bodyhash "$bodyhash" \
+    "$(cat "$program")" > "$tmp/out" 2> "$tmp/err"
+  status=$?
+  set -e
+  [ "$status" -ne 0 ] || return 1
+  grep -Fq 'no matching head binding' "$tmp/err" || return 1
+
+  # The review job must still name and invoke the enforcement step.
+  awk '
+    /^  review:[[:space:]]*$/ { inside=1; next }
+    inside && /^  [A-Za-z0-9_-]+:/ { exit }
+    inside && /name:[[:space:]]*Enforce posted review verdict/ { enforce=1 }
+    inside && /enforce-review-verdict\.sh/ { invoked=1 }
+    END { exit(enforce && invoked ? 0 : 1) }
+  ' "$file" || return 1
+
+  # It must still run on failed fixtures with the gate step.
+  review_runs_on_failure "$file"
+}
+
 check() {
   local name="$1" expected="$2" file="$3" predicate="${4:-has_dependency}" status actual
   set +e
@@ -90,3 +130,7 @@ check 'review runs instead of skipping when fixtures fail' pass "$workflow" revi
 no_always="$tmp/opencode-review-no-always.yml"
 grep -vF 'if: always()' "$workflow" > "$no_always"
 check 'a skipped review cannot satisfy required review' fail "$no_always" review_runs_on_failure
+
+# 6. An unbound MERGE AS IS verdict still cannot satisfy the required review.
+check 'unbound verdict still blocks review' pass "$workflow" \
+  unbound_verdict_blocks_review
