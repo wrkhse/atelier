@@ -248,8 +248,9 @@ fn permitted_source(source: &str, root: &str) -> bool {
         return false;
     }
 
-    fs::canonicalize(source)
-        .map_or(true, |canonical| canonical.to_string_lossy().starts_with(root))
+    fs::canonicalize(source).map_or(true, |canonical| {
+        canonical.to_string_lossy().starts_with(root)
+    })
 }
 
 fn expect_object<'a>(
