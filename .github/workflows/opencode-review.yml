@@ -35,7 +35,7 @@ jobs:
   review:
     needs: [gather-test]
     # Pull requests from forks get no secrets, so they can't sign in.
-    if: github.event.pull_request.head.repo.full_name == github.repository
+    if: always() && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -54,6 +54,11 @@ jobs:
       pull-requests: write
       issues: write
     steps:
+      - name: Require fixture gate
+        shell: bash
+        env:
+          RESULT: ${{ needs.gather-test.result }}
+        run: bash .github/scripts/require-fixtures.sh
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
