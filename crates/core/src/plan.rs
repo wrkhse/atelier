@@ -31,7 +31,10 @@ pub fn affected(modules: &[ModuleSpec], changes: &[PathBuf]) -> Vec<String> {
 
 fn watches(module: &ModuleSpec, change: &Path) -> bool {
     let text = change.to_string_lossy();
-    module.files.iter().any(|pattern| match_pattern(pattern, text.as_ref()))
+    module
+        .files
+        .iter()
+        .any(|pattern| match_pattern(pattern, text.as_ref()))
 }
 
 /// Matches one bounded pattern against a path without slicing either string.

@@ -40,14 +40,20 @@ pub fn verify_inspect(path: &Path) -> Result<(), ContainmentError> {
     let value: Value =
         serde_json::from_str(&text).map_err(|error| invalid(format!("malformed json: {error}")))?;
 
-    let entries = value.as_array().ok_or_else(|| invalid("inspect is not an array"))?;
+    let entries = value
+        .as_array()
+        .ok_or_else(|| invalid("inspect is not an array"))?;
     if entries.len() != 1 {
         let count = entries.len();
         return Err(invalid(format!("inspect has {count} entries, expected 1")));
     }
 
-    let entry = entries.first().ok_or_else(|| invalid("inspect has no entries"))?;
-    let object = entry.as_object().ok_or_else(|| invalid("inspect entry is not an object"))?;
+    let entry = entries
+        .first()
+        .ok_or_else(|| invalid("inspect has no entries"))?;
+    let object = entry
+        .as_object()
+        .ok_or_else(|| invalid("inspect entry is not an object"))?;
 
     check(object)
 }
@@ -64,7 +70,9 @@ fn read_bounded(path: &Path) -> Result<String, ContainmentError> {
     let mut limited = file.take(MAX_BYTES.saturating_add(1));
     let mut raw = Vec::new();
 
-    limited.read_to_end(&mut raw).map_err(|error| invalid(format!("unreadable inspect: {error}")))?;
+    limited
+        .read_to_end(&mut raw)
+        .map_err(|error| invalid(format!("unreadable inspect: {error}")))?;
 
     let size = u64::try_from(raw.len()).map_err(|_| invalid("oversized inspect"))?;
     if size > MAX_BYTES {
@@ -103,10 +111,14 @@ fn check_env(object: &Map<String, Value>) -> Result<(), ContainmentError> {
         return Ok(());
     };
 
-    let values = value.as_array().ok_or_else(|| invalid("Env is not an array"))?;
+    let values = value
+        .as_array()
+        .ok_or_else(|| invalid("Env is not an array"))?;
 
     for (index, entry) in values.iter().enumerate() {
-        let text = entry.as_str().ok_or_else(|| invalid(format!("Env[{index}] is not a string")))?;
+        let text = entry
+            .as_str()
+            .ok_or_else(|| invalid(format!("Env[{index}] is not a string")))?;
         let upper = text.to_ascii_uppercase();
 
         if [
@@ -118,7 +130,8 @@ fn check_env(object: &Map<String, Value>) -> Result<(), ContainmentError> {
             "PAT",
             "SOCK",
         ]
-        .iter().any(|&needle| upper.contains(needle))
+        .iter()
+        .any(|&needle| upper.contains(needle))
         {
             return Err(invalid(format!("Env[{index}] exposes credentials")));
         }
@@ -168,7 +181,9 @@ fn check_mounts(root: &Map<String, Value>) -> Result<(), ContainmentError> {
             .ok_or_else(|| invalid(format!("Mounts[{index}] is not an object")))?;
 
         if expect_bool(entry, "RW")? {
-            return Err(invalid(format!("Mounts[{index}].RW is true, expected false")));
+            return Err(invalid(format!(
+                "Mounts[{index}].RW is true, expected false"
+            )));
         }
 
         for field in ["Source", "Destination"] {
@@ -180,7 +195,9 @@ fn check_mounts(root: &Map<String, Value>) -> Result<(), ContainmentError> {
                 )));
             }
             if protected_root(path) {
-                return Err(invalid(format!("Mounts[{index}].{field} is a protected root")));
+                return Err(invalid(format!(
+                    "Mounts[{index}].{field} is a protected root"
+                )));
             }
         }
     }
@@ -189,43 +206,64 @@ fn check_mounts(root: &Map<String, Value>) -> Result<(), ContainmentError> {
 }
 
 fn exposes_secret(path: &str) -> bool {
-    ["docker.sock", "credentials", ".ssh"].iter().any(|&needle| path.contains(needle))
+    ["docker.sock", "credentials", ".ssh"]
+        .iter()
+        .any(|&needle| path.contains(needle))
         || path.ends_with("/token")
         || path.ends_with("/tokens")
 }
 
 fn protected_root(path: &str) -> bool {
-    ["/", "/root", "/home", "/var/run", "/etc", "/proc", "/sys", "/dev"].contains(&path)
+    [
+        "/", "/root", "/home", "/var/run", "/etc", "/proc", "/sys", "/dev",
+    ]
+    .contains(&path)
 }
 
 fn expect_object<'a>(
     object: &'a Map<String, Value>,
     field: &str,
 ) -> Result<&'a Map<String, Value>, ContainmentError> {
-    let value = object.get(field).ok_or_else(|| invalid(format!("missing {field}")))?;
+    let value = object
+        .get(field)
+        .ok_or_else(|| invalid(format!("missing {field}")))?;
 
-    value.as_object().ok_or_else(|| invalid(format!("{field} is not an object")))
+    value
+        .as_object()
+        .ok_or_else(|| invalid(format!("{field} is not an object")))
 }
 
 fn expect_str<'a>(
     object: &'a Map<String, Value>,
     field: &str,
 ) -> Result<&'a str, ContainmentError> {
-    let value = object.get(field).ok_or_else(|| invalid(format!("missing {field}")))?;
+    let value = object
+        .get(field)
+        .ok_or_else(|| invalid(format!("missing {field}")))?;
 
-    value.as_str().ok_or_else(|| invalid(format!("{field} is not a string")))
+    value
+        .as_str()
+        .ok_or_else(|| invalid(format!("{field} is not a string")))
 }
 
 fn expect_bool(object: &Map<String, Value>, field: &str) -> Result<bool, ContainmentError> {
-    let value = object.get(field).ok_or_else(|| invalid(format!("missing {field}")))?;
+    let value = object
+        .get(field)
+        .ok_or_else(|| invalid(format!("missing {field}")))?;
 
-    value.as_bool().ok_or_else(|| invalid(format!("{field} is not a boolean")))
+    value
+        .as_bool()
+        .ok_or_else(|| invalid(format!("{field} is not a boolean")))
 }
 
 fn expect_u64(object: &Map<String, Value>, field: &str) -> Result<u64, ContainmentError> {
-    let value = object.get(field).ok_or_else(|| invalid(format!("missing {field}")))?;
+    let value = object
+        .get(field)
+        .ok_or_else(|| invalid(format!("missing {field}")))?;
 
-    value.as_u64().ok_or_else(|| invalid(format!("{field} is not an unsigned integer")))
+    value
+        .as_u64()
+        .ok_or_else(|| invalid(format!("{field} is not an unsigned integer")))
 }
 
 /// Reads an unsigned field only when the inspect contains it.
@@ -245,15 +283,21 @@ fn expect_array<'a>(
     object: &'a Map<String, Value>,
     field: &str,
 ) -> Result<&'a [Value], ContainmentError> {
-    let value = object.get(field).ok_or_else(|| invalid(format!("missing {field}")))?;
+    let value = object
+        .get(field)
+        .ok_or_else(|| invalid(format!("missing {field}")))?;
 
-    let values = value.as_array().ok_or_else(|| invalid(format!("{field} is not an array")))?;
+    let values = value
+        .as_array()
+        .ok_or_else(|| invalid(format!("{field} is not an array")))?;
 
     Ok(values)
 }
 
 fn check_null(object: &Map<String, Value>, field: &str) -> Result<(), ContainmentError> {
-    let value = object.get(field).ok_or_else(|| invalid(format!("missing {field}")))?;
+    let value = object
+        .get(field)
+        .ok_or_else(|| invalid(format!("missing {field}")))?;
 
     if value.is_null() {
         return Ok(());
@@ -329,11 +373,15 @@ fn check_one_str(
     let Some(value) = values.first() else {
         return Err(invalid(format!("{field} is empty")));
     };
-    let actual = value.as_str().ok_or_else(|| invalid(format!("{field}[0] is not a string")))?;
+    let actual = value
+        .as_str()
+        .ok_or_else(|| invalid(format!("{field}[0] is not a string")))?;
 
     if actual == expected {
         return Ok(());
     }
 
-    Err(invalid(format!("{field}[0] is {actual}, expected {expected}")))
+    Err(invalid(format!(
+        "{field}[0] is {actual}, expected {expected}"
+    )))
 }

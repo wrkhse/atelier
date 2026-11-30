@@ -29,7 +29,10 @@ fn failed(reason: impl Into<String>) -> AttachError {
 /// Fills the template's `${PIN}`, `${DIGEST}` and `${COMMAND}` tokens.
 #[must_use]
 pub fn render(pin: &str, digest: &str, command: &str) -> String {
-    TEMPLATE.replace("${PIN}", pin).replace("${DIGEST}", digest).replace("${COMMAND}", command)
+    TEMPLATE
+        .replace("${PIN}", pin)
+        .replace("${DIGEST}", digest)
+        .replace("${COMMAND}", command)
 }
 
 /// Writes exactly `content` to the workflow path under `root`.

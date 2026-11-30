@@ -78,7 +78,9 @@ pub fn parse(text: &str) -> Result<Config, ConfigError> {
             continue;
         }
 
-        let current = section.as_ref().ok_or_else(|| invalid("key outside a section"))?;
+        let current = section
+            .as_ref()
+            .ok_or_else(|| invalid("key outside a section"))?;
         let (key, raw_value) = split_key(line)?;
         let value = Value::parse(raw_value)?;
 
@@ -132,7 +134,9 @@ fn split_unquoted(text: &str, delimiter: char) -> Vec<String> {
 
 /// Reads a section header, creating a module draft when it names a module.
 fn read_section(header: &str, draft: &mut Draft) -> Result<Section, ConfigError> {
-    let name = header.strip_suffix(']').ok_or_else(|| invalid("malformed section"))?;
+    let name = header
+        .strip_suffix(']')
+        .ok_or_else(|| invalid("malformed section"))?;
 
     if name.contains('[') {
         return Err(invalid("malformed section"));
@@ -157,13 +161,17 @@ fn read_section(header: &str, draft: &mut Draft) -> Result<Section, ConfigError>
         return Err(invalid(format!("duplicate module {module}")));
     }
 
-    draft.modules.insert(module.to_owned(), ModuleDraft::default());
+    draft
+        .modules
+        .insert(module.to_owned(), ModuleDraft::default());
     Ok(Section::Module(module.to_owned()))
 }
 
 /// Splits one `key = value` line at its first equals sign.
 fn split_key(line: &str) -> Result<(&str, &str), ConfigError> {
-    let (key, value) = line.split_once('=').ok_or_else(|| invalid("expected key = value"))?;
+    let (key, value) = line
+        .split_once('=')
+        .ok_or_else(|| invalid("expected key = value"))?;
     let key = key.trim();
 
     if key.is_empty() {
@@ -192,13 +200,17 @@ impl Value {
             return list(inner).map(Self::List);
         }
 
-        raw.parse::<u32>().map(Self::Number).map_err(|_| invalid("malformed value"))
+        raw.parse::<u32>()
+            .map(Self::Number)
+            .map_err(|_| invalid("malformed value"))
     }
 }
 
 /// Reads the inside of a quoted string, including its closing quote.
 fn unquote(inner: &str) -> Result<String, ConfigError> {
-    let text = inner.strip_suffix('"').ok_or_else(|| invalid("unterminated string"))?;
+    let text = inner
+        .strip_suffix('"')
+        .ok_or_else(|| invalid("unterminated string"))?;
 
     if text.contains('"') {
         return Err(invalid("malformed string"));
@@ -212,12 +224,16 @@ fn unquote(inner: &str) -> Result<String, ConfigError> {
 
 /// Reads the inside of an array of quoted strings, including its bracket.
 fn list(inner: &str) -> Result<Vec<String>, ConfigError> {
-    let body = inner.strip_suffix(']').ok_or_else(|| invalid("unterminated array"))?;
+    let body = inner
+        .strip_suffix(']')
+        .ok_or_else(|| invalid("unterminated array"))?;
     let mut items = Vec::new();
 
     for part in split_unquoted(body, ',') {
         let item = part.trim();
-        let quoted = item.strip_prefix('"').ok_or_else(|| invalid("malformed array"))?;
+        let quoted = item
+            .strip_prefix('"')
+            .ok_or_else(|| invalid("malformed array"))?;
         items.push(unquote(quoted)?);
     }
 
@@ -345,7 +361,9 @@ fn finish(draft: Draft) -> Result<Config, ConfigError> {
 
     let mut modules = BTreeMap::new();
     for (name, entry) in draft.modules {
-        let runner = entry.runner.ok_or_else(|| invalid(format!("missing runner for {name}")))?;
+        let runner = entry
+            .runner
+            .ok_or_else(|| invalid(format!("missing runner for {name}")))?;
         modules.insert(name, ModuleConfig { runner });
     }
 
