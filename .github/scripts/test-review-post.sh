@@ -170,6 +170,9 @@ run_main() {
     "$tmp/cleanup-attempts" "$tmp/opencode-calls.jsonl" "$tmp/repair-prompt"
 
   GH="$tmp/gh" OPENCODE="$tmp/opencode" MODEL="${1:-}" \
+    HEAD_SHA=0123456789abcdef0123456789abcdef01234567 \
+    BASE_SHA=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa \
+    BODY_HASH=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb \
     FAIL_CLEANUP="$FAIL_CLEANUP" REPO=owner/repo PR=7 GH_TOKEN=test \
     DIFF="$tmp/diff.patch" EVENTS="$tmp/events.jsonl" OUT="$tmp/out" \
     bash "$script" > "$tmp/main.out" 2> "$tmp/main.err"
@@ -464,8 +467,15 @@ jq -Rse '
     | ltrimstr("Review events: ") | fromjson | .attempts]
   == [1]
 ' "$tmp/main.out" > /dev/null
-jq -e --arg body "$marker"$'\n'"$merge_as_is"$'\nReview summary.' \
-  '.body == $body' "$tmp/comment-payload.json" > /dev/null
+jq -e --arg marker "$marker" --arg verdict "$merge_as_is" '
+  .body | split("\n") as $lines
+  | ($lines | length) == 5
+    and $lines[0] == $marker and $lines[1] == $verdict
+    and $lines[2] == ""
+    and ($lines[3] | startswith("<!-- opencode-review-meta ")
+      and endswith(" -->"))
+    and $lines[4] == "Review summary."
+' "$tmp/comment-payload.json" > /dev/null
 jq -e --arg verdict "$merge_as_is" '
   .comments == [] and (.body | split("\n") | .[0] == $verdict)
 ' "$tmp/review-payload.json" > /dev/null
@@ -558,7 +568,7 @@ jq -e --arg marker "$marker" --arg verdict "$merge_as_is" '.body
   | length <= 60000
     and endswith("\n\n(Summary truncated.)")
     and (split("\n") | .[0] == $marker and .[1] == $verdict
-      and .[2] == "Summary line 0 " + ("y" * 80))
+      and .[4] == "Summary line 0 " + ("y" * 80))
 ' "$tmp/comment-payload.json" > /dev/null
 jq -e --arg verdict "$merge_as_is" '
   .comments == [] and (.body | split("\n") | .[0] == $verdict)
@@ -669,3 +679,25 @@ printf '%s\n' 'DELETE repos/owner/repo/issues/comments/122' \
   > "$tmp/expected-cleanup-attempts"
 diff -u -- "$tmp/expected-cleanup-attempts" "$tmp/cleanup-attempts"
 printf 'ok: failed cleanup keeps both posts and exits 0\n'
+
+# A posted review is bound to its head, base and body hash: the marker comment
+# names the model and carries one opencode-review-meta line with the four values.
+review_model='opencode/deepseek-v4.1-flash-free'
+events "$(reply "$fix_first" "$findings" 'Review summary.')" > "$tmp/events.jsonl"
+expect_posted "$review_model"
+jq -e --arg model "$review_model" \
+  --arg head '0123456789abcdef0123456789abcdef01234567' \
+  --arg base 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' \
+  --arg bodyhash 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb' \
+  '.body | split("\n") as $lines
+   | ($lines[2] == ("Reviewer: " + $model)) as $reviewer
+   | ($lines[3] | startswith("<!-- opencode-review-meta ")
+       and endswith(" -->")) as $shape
+   | ($lines[3] | ltrimstr("<!-- opencode-review-meta ")
+       | rtrimstr(" -->") | fromjson) as $meta
+   | $reviewer and $shape
+     and ($meta | keys) == ["base","body","head","verdict"]
+     and $meta.head == $head and $meta.base == $base
+     and $meta.verdict == "FIX FIRST" and $meta.body == $bodyhash
+  ' "$tmp/comment-payload.json" > /dev/null
+printf 'ok: posted verdict carries a bound meta line\n'

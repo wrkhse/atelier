@@ -25,10 +25,17 @@ jobs:
       - name: Test review posting on fixtures
         shell: bash
         run: bash .github/scripts/test-review-post.sh
+      - name: Test verdict enforcement on fixtures
+        shell: bash
+        run: bash .github/scripts/test-enforce-verdict.sh
+      - name: Test review workflow gating on fixtures
+        shell: bash
+        run: bash .github/scripts/test-review-workflow.sh
 
   review:
+    needs: [gather-test]
     # Pull requests from forks get no secrets, so they can't sign in.
-    if: github.event.pull_request.head.repo.full_name == github.repository
+    if: always() && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -51,6 +58,11 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      - name: Require fixture gate
+        shell: bash
+        env:
+          RESULT: ${{ needs.gather-test.result }}
+        run: bash .github/scripts/require-fixtures.sh
       - name: Sign in to OpenCode
         env:
           AUDIENCE: https://opencode.ai/console
@@ -97,6 +109,8 @@ jobs:
         run: |
           set -euo pipefail
           gh pr view "$PR" -R "$REPO" --json title,body > "$PR_JSON"
+          body_hash=$(PR_JSON="$PR_JSON" bash .github/scripts/pr-body-hash.sh)
+          echo "PR_BODY_HASH=$body_hash" >> "$GITHUB_ENV"
           # Keep it out of git status, so the run never sees it as a change.
           echo "/review-input/" >> .git/info/exclude
           bash .github/scripts/gather-review-input.sh
@@ -213,5 +227,18 @@ jobs:
           PR: ${{ github.event.pull_request.number }}
           DIFF: review-input/diff.patch
           EVENTS: ${{ runner.temp }}/review-events.jsonl
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BODY_HASH: ${{ env.PR_BODY_HASH }}
         shell: bash
         run: bash .github/scripts/post-review.sh
+      - name: Enforce posted review verdict
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BODY_HASH: ${{ env.PR_BODY_HASH }}
+        shell: bash
+        run: bash .github/scripts/enforce-review-verdict.sh
