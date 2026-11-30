@@ -2,7 +2,7 @@
 
 use std::fmt;
 use std::fs;
-use std::io::Read;
+use std::io::{ErrorKind, Read};
 use std::path::Component;
 use std::path::Path;
 
@@ -241,16 +241,19 @@ fn has_parent_component(path: &str) -> bool {
 
 /// A source must stay under `root` without stepping above its parent.
 ///
-/// Paths absent from this filesystem, such as an inspect captured on
-/// another host, pass when the prefix and component checks succeed.
+/// A path missing from this filesystem, such as an inspect captured on
+/// another host, is accepted on the prefix and component checks alone: it
+/// cannot hold a symlink to resolve. Every other resolution error,
+/// including permission failures, is denied.
 fn permitted_source(source: &str, root: &str) -> bool {
     if !source.starts_with(root) || has_parent_component(source) {
         return false;
     }
 
-    fs::canonicalize(source).map_or(true, |canonical| {
-        canonical.to_string_lossy().starts_with(root)
-    })
+    fs::canonicalize(source).map_or_else(
+        |error| error.kind() == ErrorKind::NotFound,
+        |canonical| canonical.to_string_lossy().starts_with(root),
+    )
 }
 
 fn expect_object<'a>(
@@ -470,6 +473,56 @@ mod tests {
             "/home/runner/work/_temp/atelier-reports",
             "/home/runner/work/",
         ));
+
+        fs::remove_dir_all(&dir).expect("remove temp dir");
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn source_denies_canonicalize_errors() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let dir = env::temp_dir().join(format!(
+            "atelier-containment-canonicalize-{}",
+            process::id()
+        ));
+        fs::create_dir_all(&dir).expect("create temp dir");
+        let root_arg = format!("{}/", dir.display());
+
+        // A file used as a directory component gives NotADirectory.
+        fs::write(dir.join("not-a-directory"), b"file").expect("create file");
+        assert!(!permitted_source(
+            &format!("{root_arg}not-a-directory/child"),
+            &root_arg
+        ));
+
+        // A directory the process cannot enter gives a permission error.
+        let blocked = dir.join("blocked");
+        fs::create_dir_all(&blocked).expect("create blocked dir");
+        fs::set_permissions(&blocked, fs::Permissions::from_mode(0o000))
+            .expect("remove traversal permission");
+        assert!(!permitted_source(
+            &format!("{root_arg}blocked/child"),
+            &root_arg
+        ));
+
+        fs::set_permissions(&blocked, fs::Permissions::from_mode(0o700))
+            .expect("restore traversal permission");
+        fs::remove_dir_all(&dir).expect("remove temp dir");
+    }
+
+    #[test]
+    fn source_accepts_a_missing_path_lexically() {
+        let dir = env::temp_dir().join(format!(
+            "atelier-containment-missing-{}",
+            process::id()
+        ));
+        fs::create_dir_all(&dir).expect("create temp dir");
+        let root_arg = format!("{}/", dir.display());
+        let missing = format!("{root_arg}not-created");
+
+        // A missing leaf cannot hold a symlink, so lexical checks decide.
+        assert!(permitted_source(&missing, &root_arg));
 
         fs::remove_dir_all(&dir).expect("remove temp dir");
     }
