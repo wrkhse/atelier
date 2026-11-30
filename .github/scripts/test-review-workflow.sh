@@ -42,7 +42,7 @@ fixtures_red() {
 # gate step that turns a failed fixture job into a failed review job.
 review_runs_on_failure() {
   awk '
-    /^  review:[[:space:]]*\$/ { inside=1; next }
+    /^  review:[[:space:]]*$/ { inside=1; next }
     inside && /^  [A-Za-z0-9_-]+:/ { exit }
     inside && /if:[[:space:]]*always\(\)/ { always=1 }
     inside && /name:[[:space:]]*Require fixture gate/ { gate=1 }
