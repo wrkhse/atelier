@@ -9,13 +9,16 @@ pub enum Verdict {
     Fail,
 }
 
-/// Returns `Fail` only when a required module reports `Fail`.
+/// Returns `Fail` when a required module reports `Fail`.
 ///
-/// An empty `required` list restricts nothing, so the verdict is `Pass`.
+/// An empty `required` list means every module is required, matching
+/// [`selected`], so any failed module fails the verdict.
 #[must_use]
 pub fn verdict(results: &Results, required: &[String]) -> Verdict {
     for result in &results.modules {
-        if result.status == Status::Fail && required.contains(&result.name) {
+        if result.status == Status::Fail
+            && (required.is_empty() || required.iter().any(|name| name == &result.name))
+        {
             return Verdict::Fail;
         }
     }

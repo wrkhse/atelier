@@ -61,7 +61,12 @@ pub fn run_all(
     ctx: &RunContext,
     changes: &[PathBuf],
 ) -> Vec<ModuleResult> {
-    run_policy(modules, ctx, changes, &crate::config::CheckPolicy::default())
+    run_policy(
+        modules,
+        ctx,
+        changes,
+        &crate::config::CheckPolicy::default(),
+    )
 }
 
 /// Inserts modules into a stage-ordered list; ties keep their input order.
@@ -72,7 +77,10 @@ fn stage_order<'a>(modules: &'a [&'a dyn Module]) -> Vec<&'a dyn Module> {
         let stage = module.stage();
         let mut position = 0;
 
-        while ordered.get(position).is_some_and(|earlier| earlier.stage() <= stage) {
+        while ordered
+            .get(position)
+            .is_some_and(|earlier| earlier.stage() <= stage)
+        {
             position = position.saturating_add(1);
         }
 

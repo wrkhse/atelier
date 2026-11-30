@@ -8,17 +8,16 @@ use std::process;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use atelier_core::attach::{WORKFLOW_PATH, check_file, render, write_file};
-use atelier_core::config::{parse, CheckPolicy};
+use atelier_core::config::{CheckPolicy, parse};
 use atelier_core::containment::verify_inspect;
 use atelier_core::plan::affected;
-use atelier_core::policy::{verdict, Verdict};
+use atelier_core::policy::{Verdict, verdict};
 use atelier_core::preset::rust;
 use atelier_core::run::{run_all, run_policy};
 use atelier_core::{Module, ModuleError, RunContext, Stage};
 use atelier_results::{ModuleResult, Results, Status};
 
-const DIGEST: &str =
-    "sha256:ade39a710ef85f3506cffcfec3e8a24ba090badef1dff2fb798f71d878833fea";
+const DIGEST: &str = "sha256:ade39a710ef85f3506cffcfec3e8a24ba090badef1dff2fb798f71d878833fea";
 
 /// The plan's example config: two targets, one module and a pinned digest.
 const PLAN_EXAMPLE: &str = r#"
@@ -392,10 +391,7 @@ fn containment_names_a_docker_socket_mount() {
     );
     let path = inspect_path(&dir, "socket", &mutated);
 
-    assert_inspect_error(
-        &path,
-        "Mounts[0].Source exposes a socket or credentials",
-    );
+    assert_inspect_error(&path, "Mounts[0].Source exposes a socket or credentials");
     fs::remove_dir_all(&dir).expect("remove test directory");
 }
 
@@ -493,8 +489,8 @@ required = ["moon"]
 bogus = ["moon"]
 "#;
 
-    let config = parse(&format!("{PLAN_EXAMPLE}{CHECKS}"))
-        .expect("check restriction config parses");
+    let config =
+        parse(&format!("{PLAN_EXAMPLE}{CHECKS}")).expect("check restriction config parses");
 
     assert_eq!(config.checks.run, ["moon".to_owned()]);
     assert_eq!(config.checks.required, ["moon".to_owned()]);
@@ -594,4 +590,52 @@ fn verdict_ignores_checks_outside_the_required_set() {
     );
     assert!(!review.ran.load(Ordering::SeqCst), "review must not run");
     fs::remove_dir_all(&dir).expect("remove test directory");
+}
+
+#[test]
+fn verdict_with_empty_required_fails_on_any_failed_check() {
+    let failed = Results {
+        version: 1,
+        commit: "abc123".to_owned(),
+        base: "main".to_owned(),
+        target: "head".to_owned(),
+        atelier_version: "0.2.0-rc.2".to_owned(),
+        binary_digest: DIGEST.to_owned(),
+        modules: vec![
+            ModuleResult {
+                name: "review".to_owned(),
+                check: "review".to_owned(),
+                status: Status::Fail,
+                elapsed_ms: 2,
+                findings: vec!["review failed".to_owned()],
+                measurements: Vec::new(),
+                reason: None,
+            },
+            ModuleResult {
+                name: "moon".to_owned(),
+                check: "moon".to_owned(),
+                status: Status::Pass,
+                elapsed_ms: 1,
+                findings: Vec::new(),
+                measurements: Vec::new(),
+                reason: None,
+            },
+        ],
+    };
+
+    let passing = Results {
+        modules: vec![ModuleResult {
+            name: "moon".to_owned(),
+            check: "moon".to_owned(),
+            status: Status::Pass,
+            elapsed_ms: 1,
+            findings: Vec::new(),
+            measurements: Vec::new(),
+            reason: None,
+        }],
+        ..failed.clone()
+    };
+
+    assert_eq!(verdict(&failed, &[]), Verdict::Fail);
+    assert_eq!(verdict(&passing, &[]), Verdict::Pass);
 }

@@ -135,7 +135,9 @@ fn parse(raw: &[u8]) -> Result<Results, ResultsError> {
         .map_err(|error| ResultsError::Invalid(format!("invalid json: {error}")))?;
 
     if results.version != 1 {
-        return Err(ResultsError::Invalid("unsupported results version".to_owned()));
+        return Err(ResultsError::Invalid(
+            "unsupported results version".to_owned(),
+        ));
     }
 
     if results.modules.is_empty() {
@@ -153,7 +155,9 @@ fn parse(raw: &[u8]) -> Result<Results, ResultsError> {
 /// `Write` with the error text when a folder cannot be created, the JSON
 /// cannot be encoded, or the file cannot be written.
 pub fn write(path: &Path, results: &Results) -> Result<(), ResultsError> {
-    let parent = path.parent().filter(|parent| !parent.as_os_str().is_empty());
+    let parent = path
+        .parent()
+        .filter(|parent| !parent.as_os_str().is_empty());
 
     if let Some(parent) = parent {
         fs::create_dir_all(parent).map_err(|error| ResultsError::Write(error.to_string()))?;

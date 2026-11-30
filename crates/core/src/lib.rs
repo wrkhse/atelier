@@ -14,5 +14,5 @@ pub use attach::AttachError;
 pub use config::{Config, ConfigError, ModuleConfig};
 pub use containment::ContainmentError;
 pub use module::{Module, ModuleError, RunContext, Stage};
-pub use policy::{selected, skipped, Verdict};
+pub use policy::{Verdict, selected, skipped};
 pub use preset::{ModuleSpec, Preset};
