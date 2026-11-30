@@ -452,8 +452,8 @@ mod tests {
 
         let canonical = fs::canonicalize(&root).expect("canonical root");
         let root_arg = format!("{}/", canonical.display());
-        assert!(!permitted_source(&format!("{}link", root_arg), &root_arg));
-        assert!(permitted_source(&format!("{}inside", root_arg), &root_arg));
+        assert!(!permitted_source(&format!("{root_arg}link"), &root_arg));
+        assert!(permitted_source(&format!("{root_arg}inside"), &root_arg));
 
         fs::remove_dir_all(&root).expect("remove temp dir");
     }
