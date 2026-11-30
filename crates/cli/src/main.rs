@@ -50,6 +50,18 @@ fn main() -> ExitCode {
 
 /// Parse the atelier.toml config and print affected module names as compact JSON.
 fn plan(paths: &[PathBuf]) -> ExitCode {
+    let metadata = match fs::metadata("atelier.toml") {
+        Ok(metadata) => metadata,
+        Err(error) => {
+            eprintln!("could not stat atelier.toml: {error}");
+            return ExitCode::FAILURE;
+        }
+    };
+    if metadata.len() > 1024 * 4096 {
+        eprintln!("atelier.toml exceeds 4194304 bytes");
+        return ExitCode::FAILURE;
+    }
+
     let text = match fs::read_to_string("atelier.toml") {
         Ok(text) => text,
         Err(error) => {

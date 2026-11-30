@@ -387,6 +387,9 @@ fn finish(draft: Draft) -> Result<Config, ConfigError> {
     if !valid_digest(&digest) {
         return Err(invalid("digest must be sha256: followed by 64 hex digits"));
     }
+    if preset != "rust" {
+        return Err(invalid("unsupported preset"));
+    }
 
     let targets = draft.targets.ok_or_else(|| invalid("missing targets"))?;
     if targets.is_empty() {

@@ -152,9 +152,25 @@ fn parse(raw: &[u8]) -> Result<Results, ResultsError> {
 ///
 /// # Errors
 ///
-/// `Write` with the error text when a folder cannot be created, the JSON
-/// cannot be encoded, or the file cannot be written.
+/// `Write` when `path` cannot be inspected or is not a regular file, a
+/// folder cannot be created, the JSON cannot be encoded, or the file cannot
+/// be written.
 pub fn write(path: &Path, results: &Results) -> Result<(), ResultsError> {
+    match fs::symlink_metadata(path) {
+        Ok(metadata) if !metadata.file_type().is_file() => {
+            return Err(ResultsError::Write(
+                "results path is not a regular file".to_owned(),
+            ));
+        }
+        Ok(_) => {}
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => {
+            return Err(ResultsError::Write(format!(
+                "cannot inspect results path: {error}"
+            )));
+        }
+    }
+
     let parent = path
         .parent()
         .filter(|parent| !parent.as_os_str().is_empty());

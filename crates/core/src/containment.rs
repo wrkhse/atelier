@@ -127,6 +127,9 @@ fn check_env(object: &Map<String, Value>) -> Result<(), ContainmentError> {
         if ["TOKEN", "SECRET", "PASSWORD", "CREDENTIAL", "SOCK"]
             .iter()
             .any(|&needle| name.contains(needle))
+            || name
+                .split('_')
+                .any(|token| token == "KEY" || token == "PAT")
         {
             return Err(invalid(format!("Env[{index}] exposes credentials")));
         }

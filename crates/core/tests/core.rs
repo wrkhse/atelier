@@ -17,6 +17,8 @@ use atelier_core::run::{run_all, run_policy};
 use atelier_core::{Module, ModuleError, RunContext, Stage};
 use atelier_results::{ModuleResult, Results, Status};
 
+type TestResult = Result<(), Box<dyn std::error::Error>>;
+
 const DIGEST: &str = concat!(
     "sha256:ade39a710ef85f3506cffcfec3e8a24ba090badef1dff2fb798f71d8",
     "78833fea"
@@ -38,15 +40,17 @@ runner = "moon ci"
 
 const REAL_INSPECT: &str = include_str!("../../../.github/ci/inspection.json");
 
-fn unique_dir(label: &str) -> PathBuf {
-    let dir = env::temp_dir().join(format!("atelier-core-test-{}-{label}", process::id()));
+fn unique_dir(label: &str) -> Result<PathBuf, std::io::Error> {
+    let dir = env::temp_dir()
+        .join(format!("atelier-core-test-{}-{label}", process::id()));
     let _ = fs::remove_dir_all(&dir);
-    fs::create_dir_all(&dir).expect("create test directory");
-    dir
+    fs::create_dir_all(&dir)?;
+    Ok(dir)
 }
 
 #[test]
-fn config_parses_the_example_and_names_an_unknown_key_and_short_digest() {
+fn config_parses_the_example_and_names_an_unknown_key_and_short_digest()
+    -> TestResult {
     let config = parse(PLAN_EXAMPLE).expect("example config parses");
 
     assert_eq!(config.version, 1);
@@ -70,11 +74,12 @@ fn config_parses_the_example_and_names_an_unknown_key_and_short_digest() {
         error.to_string(),
         "invalid config: digest must be sha256: followed by 64 hex digits"
     );
+    Ok(())
 }
 
 #[test]
-fn attach_render_write_check_and_rejects_a_stale_file() {
-    let dir = unique_dir("attach");
+fn attach_render_write_check_and_rejects_a_stale_file() -> TestResult {
+    let dir = unique_dir("attach")?;
     let content = render("v0.2.0-rc.2", DIGEST, "ci");
 
     assert!(content.contains("v0.2.0-rc.2"));
@@ -117,11 +122,12 @@ fn attach_render_write_check_and_rejects_a_stale_file() {
         )
     );
     fs::remove_dir_all(&dir).expect("remove test directory");
+    Ok(())
 }
 
 #[test]
-fn attach_changed_digest_or_command_renders_differently() {
-    let dir = unique_dir("attach-tokens");
+fn attach_changed_digest_or_command_renders_differently() -> TestResult {
+    let dir = unique_dir("attach-tokens")?;
     let original = render("v0.2.0-rc.2", "sha256:abc", "ci");
     let changed_digest = render("v0.2.0-rc.2", "sha256:def", "ci");
     let changed_command = render("v0.2.0-rc.2", "sha256:abc", "lint");
@@ -142,6 +148,7 @@ fn attach_changed_digest_or_command_renders_differently() {
         )
     );
     fs::remove_dir_all(&dir).expect("remove test directory");
+    Ok(())
 }
 
 #[test]
@@ -161,11 +168,12 @@ fn affected_plan_returns_moon_for_a_path_under_moon() {
 }
 
 #[test]
-fn affected_plan_returns_nothing_for_a_docs_only_path() {
+fn affected_plan_returns_nothing_for_a_docs_only_path() -> TestResult {
     let preset = rust();
     let changes = [PathBuf::from("docs/GLOSSARY.md")];
 
-    assert!(affected(&preset.modules, &changes).is_empty());
+    assert_eq!(affected(&preset.modules, &changes).len(), 0);
+    Ok(())
 }
 
 struct Quick;
@@ -283,8 +291,8 @@ fn context(dir: &Path) -> RunContext {
 }
 
 #[test]
-fn run_all_orders_stages_names_checks_and_skips_unaffected_modules() {
-    let dir = unique_dir("run");
+fn run_all_orders_stages_names_checks_and_skips_unaffected_modules() -> TestResult {
+    let dir = unique_dir("run")?;
     let ctx = context(&dir);
     let quick = Quick;
     let review = Review;
@@ -293,7 +301,10 @@ fn run_all_orders_stages_names_checks_and_skips_unaffected_modules() {
 
     let results = run_all(&modules, &ctx, &[]);
 
-    let names: Vec<&str> = results.iter().map(|result| result.name.as_str()).collect();
+    let names: Vec<&str> = results
+        .iter()
+        .map(|result| result.name.as_str())
+        .collect();
     assert_eq!(names, ["quick", "untouched", "review"]);
 
     let ran = results.first().expect("quick result");
@@ -306,17 +317,18 @@ fn run_all_orders_stages_names_checks_and_skips_unaffected_modules() {
     assert_eq!(skipped.check, "untouched");
     assert_eq!(skipped.status, Status::Skipped);
     assert_eq!(skipped.elapsed_ms, 0);
-    assert!(skipped.findings.is_empty());
-    assert!(skipped.measurements.is_empty());
+    assert_eq!(skipped.findings.len(), 0);
+    assert_eq!(skipped.measurements.len(), 0);
 
     let last = results.get(2).expect("review result");
     assert_eq!(last.check, "review");
     fs::remove_dir_all(&dir).expect("remove test directory");
+    Ok(())
 }
 
 #[test]
-fn run_all_names_a_failed_module_in_one_finding() {
-    let dir = unique_dir("run-error");
+fn run_all_names_a_failed_module_in_one_finding() -> TestResult {
+    let dir = unique_dir("run-error")?;
     let ctx = context(&dir);
     let broken = Broken;
     let modules: Vec<&dyn Module> = vec![&broken];
@@ -329,87 +341,133 @@ fn run_all_names_a_failed_module_in_one_finding() {
     assert_eq!(result.status, Status::Fail);
     assert_eq!(result.findings, ["gate could not run".to_owned()]);
     fs::remove_dir_all(&dir).expect("remove test directory");
+    Ok(())
 }
 
-fn inspect_path(dir: &Path, label: &str, content: &str) -> PathBuf {
+fn inspect_path(
+    dir: &Path,
+    label: &str,
+    content: &str,
+) -> Result<PathBuf, std::io::Error> {
     let path = dir.join(format!("{label}.json"));
-    fs::write(&path, content).expect("write inspect");
-    path
+    fs::write(&path, content)?;
+    Ok(path)
 }
 
-fn assert_inspect_error(path: &Path, expected: &str) {
-    let error = verify_inspect(path).expect_err("mutated inspect fails");
+fn assert_inspect_error(path: &Path, expected: &str) -> TestResult {
+    let error = verify_inspect(path)
+        .err()
+        .ok_or_else(|| {
+            std::io::Error::other("mutated inspect unexpectedly passed")
+        })?;
     assert_eq!(
         error.to_string(),
         format!("invalid container inspect: {expected}")
     );
+    Ok(())
 }
 
 #[test]
-fn containment_accepts_the_real_inspect() {
-    let dir = unique_dir("containment-real");
-    let path = inspect_path(&dir, "inspection", REAL_INSPECT);
+fn containment_accepts_the_real_inspect() -> TestResult {
+    let dir = unique_dir("containment-real")?;
+    let path = inspect_path(&dir, "inspection", REAL_INSPECT)?;
 
     assert_eq!(verify_inspect(&path), Ok(()));
     fs::remove_dir_all(&dir).expect("remove test directory");
+    Ok(())
 }
 
 #[test]
-fn containment_names_a_changed_user() {
-    let dir = unique_dir("containment-user");
+fn containment_names_a_changed_user() -> TestResult {
+    let dir = unique_dir("containment-user")?;
     let mutated = REAL_INSPECT.replacen("10001:10001", "0:0", 1);
-    let path = inspect_path(&dir, "user", &mutated);
+    let path = inspect_path(&dir, "user", &mutated)?;
 
-    assert_inspect_error(&path, "User is 0:0, expected 10001:10001");
+    assert_inspect_error(&path, "User is 0:0, expected 10001:10001")?;
     fs::remove_dir_all(&dir).expect("remove test directory");
+    Ok(())
 }
 
 #[test]
-fn containment_names_zero_memory() {
-    let dir = unique_dir("containment-memory");
+fn containment_names_zero_memory() -> TestResult {
+    let dir = unique_dir("containment-memory")?;
     let mutated = REAL_INSPECT.replacen("14611906560", "0", 1);
-    let path = inspect_path(&dir, "memory", &mutated);
+    let path = inspect_path(&dir, "memory", &mutated)?;
 
-    assert_inspect_error(&path, "Memory is 0, expected a positive limit");
+    assert_inspect_error(&path, "Memory is 0, expected a positive limit")?;
     fs::remove_dir_all(&dir).expect("remove test directory");
+    Ok(())
 }
 
 #[test]
-fn containment_names_zero_nano_cpus() {
-    let dir = unique_dir("containment-cpus");
+fn containment_names_zero_nano_cpus() -> TestResult {
+    let dir = unique_dir("containment-cpus")?;
     let mutated = REAL_INSPECT.replacen("3000000000", "0", 1);
-    let path = inspect_path(&dir, "cpus", &mutated);
+    let path = inspect_path(&dir, "cpus", &mutated)?;
 
-    assert_inspect_error(&path, "NanoCpus is 0, expected a positive limit");
+    assert_inspect_error(&path, "NanoCpus is 0, expected a positive limit")?;
     fs::remove_dir_all(&dir).expect("remove test directory");
+    Ok(())
 }
 
 #[test]
-fn containment_names_a_docker_socket_mount() {
-    let dir = unique_dir("containment-socket");
+fn containment_names_a_docker_socket_mount() -> TestResult {
+    let dir = unique_dir("containment-socket")?;
     let mutated = REAL_INSPECT.replacen(
         "/home/runner/work/_temp/atelier-reports",
         "/var/run/docker.sock",
         2,
     );
-    let path = inspect_path(&dir, "socket", &mutated);
+    let path = inspect_path(&dir, "socket", &mutated)?;
 
-    assert_inspect_error(&path, "Mounts[0].Source exposes a socket or credentials");
+    assert_inspect_error(&path, "Mounts[0].Source exposes a socket or credentials")?;
     fs::remove_dir_all(&dir).expect("remove test directory");
+    Ok(())
 }
 
 #[test]
-fn containment_names_a_credential_env_entry() {
-    let dir = unique_dir("containment-env");
+fn containment_names_a_credential_env_entry() -> TestResult {
+    let dir = unique_dir("containment-env")?;
     let mutated = REAL_INSPECT.replacen(
         r#""Config": {"#,
         r#""Config": { "Env": ["GITHUB_TOKEN=abc"],"#,
         1,
     );
-    let path = inspect_path(&dir, "env", &mutated);
+    let path = inspect_path(&dir, "env", &mutated)?;
 
-    assert_inspect_error(&path, "Env[0] exposes credentials");
+    assert_inspect_error(&path, "Env[0] exposes credentials")?;
     fs::remove_dir_all(&dir).expect("remove test directory");
+    Ok(())
+}
+
+#[test]
+fn containment_refuses_api_key_env_name() -> TestResult {
+    let dir = unique_dir("containment-api-key")?;
+    let mutated = REAL_INSPECT.replacen(
+        r#""Config": {"#,
+        r#""Config": { "Env": ["API_KEY=abc"],"#,
+        1,
+    );
+    let path = inspect_path(&dir, "api-key", &mutated)?;
+
+    assert_inspect_error(&path, "Env[0] exposes credentials")?;
+    fs::remove_dir_all(&dir).expect("remove test directory");
+    Ok(())
+}
+
+#[test]
+fn containment_accepts_a_path_env_name() -> TestResult {
+    let dir = unique_dir("containment-path-env")?;
+    let mutated = REAL_INSPECT.replacen(
+        r#""Config": {"#,
+        r#""Config": { "Env": ["PATH=/usr/bin"],"#,
+        1,
+    );
+    let path = inspect_path(&dir, "path-env", &mutated)?;
+
+    assert_eq!(verify_inspect(&path), Ok(()));
+    fs::remove_dir_all(&dir).expect("remove test directory");
+    Ok(())
 }
 
 /// A module selected by the policy in the new tests.
@@ -493,7 +551,8 @@ bogus = ["moon"]
 "#;
 
     let config =
-        parse(&format!("{PLAN_EXAMPLE}{CHECKS}")).expect("check restriction config parses");
+        parse(&format!("{PLAN_EXAMPLE}{CHECKS}"))
+            .expect("check restriction config parses");
 
     assert_eq!(config.checks.run, ["moon".to_owned()]);
     assert_eq!(config.checks.required, ["moon".to_owned()]);
@@ -507,8 +566,8 @@ bogus = ["moon"]
 }
 
 #[test]
-fn run_policy_skips_unselected_modules_with_a_reason() {
-    let dir = unique_dir("run-policy");
+fn run_policy_skips_unselected_modules_with_a_reason() -> TestResult {
+    let dir = unique_dir("run-policy")?;
     let ctx = context(&dir);
     let moon = Moon;
     let review = CountedReview {
@@ -530,13 +589,14 @@ fn run_policy_skips_unselected_modules_with_a_reason() {
         skipped.reason.as_deref(),
         Some("not selected by the project check policy")
     );
-    assert!(skipped.findings.is_empty());
+    assert_eq!(skipped.findings.len(), 0);
     assert!(!review.ran.load(Ordering::SeqCst), "review must not run");
     fs::remove_dir_all(&dir).expect("remove test directory");
+    Ok(())
 }
 
 #[test]
-fn verdict_ignores_checks_outside_the_required_set() {
+fn verdict_ignores_checks_outside_the_required_set() -> TestResult {
     let results = Results {
         version: 1,
         commit: "abc123".to_owned(),
@@ -569,7 +629,7 @@ fn verdict_ignores_checks_outside_the_required_set() {
     assert_eq!(verdict(&results, &["moon".to_owned()]), Verdict::Pass);
     assert_eq!(verdict(&results, &["review".to_owned()]), Verdict::Fail);
 
-    let dir = unique_dir("verdict-policy");
+    let dir = unique_dir("verdict-policy")?;
     let ctx = context(&dir);
     let moon = Moon;
     let review = CountedReview {
@@ -593,6 +653,7 @@ fn verdict_ignores_checks_outside_the_required_set() {
     );
     assert!(!review.ran.load(Ordering::SeqCst), "review must not run");
     fs::remove_dir_all(&dir).expect("remove test directory");
+    Ok(())
 }
 
 #[test]
@@ -674,8 +735,8 @@ fn config_accepts_explicit_empty_check_lists() {
     ))
     .expect("empty check lists parse");
 
-    assert!(config.checks.run.is_empty());
-    assert!(config.checks.required.is_empty());
+    assert_eq!(config.checks.run.len(), 0);
+    assert_eq!(config.checks.required.len(), 0);
 }
 
 #[test]

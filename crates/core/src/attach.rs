@@ -10,6 +10,9 @@ const TEMPLATE: &str = include_str!("../../../templates/github/ci.yml");
 /// Where the rendered workflow lives, relative to the workspace root.
 pub const WORKFLOW_PATH: &str = ".github/workflows/ci.yml";
 
+/// The largest workflow file checked, in bytes.
+const MAX_WORKFLOW_BYTES: u64 = 1024 * 4096;
+
 /// Why a workflow could not be written or checked.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AttachError(String);
@@ -58,10 +61,21 @@ pub fn write_file(root: &Path, content: &str) -> Result<(), AttachError> {
 ///
 /// # Errors
 ///
-/// `AttachError` names the path and reason when the file cannot be read,
-/// and names the path when its bytes differ from the template.
+/// `AttachError` names the path and reason when the file cannot be
+/// inspected or read, is not a regular file, or exceeds the size limit;
+/// it names the path when the bytes differ from the template.
 pub fn check_file(root: &Path, content: &str) -> Result<(), AttachError> {
     let path = root.join(WORKFLOW_PATH);
+    let metadata = fs::symlink_metadata(&path).map_err(|error| {
+        failed(format!("cannot inspect {}: {error}", path.display()))
+    })?;
+    if !metadata.file_type().is_file() {
+        return Err(failed(format!("{} is not a regular file", path.display())));
+    }
+    if metadata.len() > MAX_WORKFLOW_BYTES {
+        return Err(failed(format!("{} is too large", path.display())));
+    }
+
     let actual = fs::read_to_string(&path)
         .map_err(|error| failed(format!("cannot read {}: {error}", path.display())))?;
 
