@@ -53,6 +53,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "atelier-core"
+version = "0.2.0-rc.2"
+dependencies = [
+ "atelier-results",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "atelier-metrics"
 version = "0.2.0-rc.2"
 dependencies = [
@@ -67,6 +76,14 @@ version = "0.2.0-rc.2"
 dependencies = [
  "clap",
  "gungraun",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "atelier-results"
+version = "0.2.0-rc.2"
+dependencies = [
  "serde",
  "serde_json",
 ]

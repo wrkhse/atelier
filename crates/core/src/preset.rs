@@ -23,9 +23,7 @@ pub fn rust() -> Preset {
         modules: vec![ModuleSpec {
             name: "moon",
             files: vec!["**/*.rs", "Cargo.toml", "Cargo.lock", ".moon/"],
-            tasks: vec![
-                "fmt", "clippy", "nextest", "msrv", "deny", "mutants", "doc",
-            ],
+            tasks: vec!["fmt", "clippy", "nextest", "msrv", "deny", "mutants", "doc"],
         }],
     }
 }

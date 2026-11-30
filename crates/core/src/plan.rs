@@ -16,7 +16,10 @@ pub fn affected(modules: &[ModuleSpec], changes: &[PathBuf]) -> Vec<String> {
     let mut names = BTreeSet::new();
 
     for module in modules {
-        if changes.iter().any(|change| watches(module, change.as_path())) {
+        if changes
+            .iter()
+            .any(|change| watches(module, change.as_path()))
+        {
             names.insert(module.name.to_owned());
         }
     }

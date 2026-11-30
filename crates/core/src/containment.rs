@@ -37,8 +37,8 @@ fn invalid(reason: impl Into<String>) -> ContainmentError {
 /// object, or a field differs from its required value.
 pub fn verify_inspect(path: &Path) -> Result<(), ContainmentError> {
     let text = read_bounded(path)?;
-    let value: Value = serde_json::from_str(&text)
-        .map_err(|error| invalid(format!("malformed json: {error}")))?;
+    let value: Value =
+        serde_json::from_str(&text).map_err(|error| invalid(format!("malformed json: {error}")))?;
 
     let entries = value
         .as_array()
@@ -60,8 +60,8 @@ pub fn verify_inspect(path: &Path) -> Result<(), ContainmentError> {
 
 /// Reads a bounded regular file, refusing links and directories.
 fn read_bounded(path: &Path) -> Result<String, ContainmentError> {
-    let metadata = fs::symlink_metadata(path)
-        .map_err(|_| invalid("inspect is not a regular file"))?;
+    let metadata =
+        fs::symlink_metadata(path).map_err(|_| invalid("inspect is not a regular file"))?;
     if !metadata.file_type().is_file() {
         return Err(invalid("inspect is not a regular file"));
     }
@@ -145,10 +145,7 @@ fn expect_str<'a>(
         .ok_or_else(|| invalid(format!("{field} is not a string")))
 }
 
-fn expect_bool(
-    object: &Map<String, Value>,
-    field: &str,
-) -> Result<bool, ContainmentError> {
+fn expect_bool(object: &Map<String, Value>, field: &str) -> Result<bool, ContainmentError> {
     let value = object
         .get(field)
         .ok_or_else(|| invalid(format!("missing {field}")))?;
@@ -158,10 +155,7 @@ fn expect_bool(
         .ok_or_else(|| invalid(format!("{field} is not a boolean")))
 }
 
-fn expect_u64(
-    object: &Map<String, Value>,
-    field: &str,
-) -> Result<u64, ContainmentError> {
+fn expect_u64(object: &Map<String, Value>, field: &str) -> Result<u64, ContainmentError> {
     let value = object
         .get(field)
         .ok_or_else(|| invalid(format!("missing {field}")))?;
@@ -186,10 +180,7 @@ fn expect_array<'a>(
     Ok(values)
 }
 
-fn check_null(
-    object: &Map<String, Value>,
-    field: &str,
-) -> Result<(), ContainmentError> {
+fn check_null(object: &Map<String, Value>, field: &str) -> Result<(), ContainmentError> {
     let value = object
         .get(field)
         .ok_or_else(|| invalid(format!("missing {field}")))?;
@@ -266,7 +257,9 @@ fn check_one_str(
         return Ok(());
     }
 
-    Err(invalid(format!("{field}[0] is {actual}, expected {expected}")))
+    Err(invalid(format!(
+        "{field}[0] is {actual}, expected {expected}"
+    )))
 }
 
 #[cfg(test)]

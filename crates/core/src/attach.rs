@@ -48,9 +48,8 @@ pub fn write_file(root: &Path, content: &str) -> Result<(), AttachError> {
         return Err(failed(format!("no parent for {}", path.display())));
     };
 
-    fs::create_dir_all(parent).map_err(|error| {
-        failed(format!("cannot create {}: {error}", parent.display()))
-    })?;
+    fs::create_dir_all(parent)
+        .map_err(|error| failed(format!("cannot create {}: {error}", parent.display())))?;
     fs::write(&path, content)
         .map_err(|error| failed(format!("cannot write {}: {error}", path.display())))
 }
@@ -63,9 +62,8 @@ pub fn write_file(root: &Path, content: &str) -> Result<(), AttachError> {
 /// and names the path when its bytes differ from the template.
 pub fn check_file(root: &Path, content: &str) -> Result<(), AttachError> {
     let path = root.join(WORKFLOW_PATH);
-    let actual = fs::read_to_string(&path).map_err(|error| {
-        failed(format!("cannot read {}: {error}", path.display()))
-    })?;
+    let actual = fs::read_to_string(&path)
+        .map_err(|error| failed(format!("cannot read {}: {error}", path.display())))?;
 
     if actual == content {
         return Ok(());

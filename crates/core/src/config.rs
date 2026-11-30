@@ -154,7 +154,9 @@ fn read_section(header: &str, draft: &mut Draft) -> Result<Section, ConfigError>
         return Err(invalid(format!("duplicate module {module}")));
     }
 
-    draft.modules.insert(module.to_owned(), ModuleDraft::default());
+    draft
+        .modules
+        .insert(module.to_owned(), ModuleDraft::default());
     Ok(Section::Module(module.to_owned()))
 }
 
@@ -256,12 +258,7 @@ enum Section {
     Module(String),
 }
 
-fn apply(
-    draft: &mut Draft,
-    section: &Section,
-    key: &str,
-    value: Value,
-) -> Result<(), ConfigError> {
+fn apply(draft: &mut Draft, section: &Section, key: &str, value: Value) -> Result<(), ConfigError> {
     match section {
         Section::Atelier => atelier(draft, key, value),
         Section::Module(name) => module(draft, name, key, value),
@@ -279,12 +276,7 @@ fn atelier(draft: &mut Draft, key: &str, value: Value) -> Result<(), ConfigError
     }
 }
 
-fn module(
-    draft: &mut Draft,
-    name: &str,
-    key: &str,
-    value: Value,
-) -> Result<(), ConfigError> {
+fn module(draft: &mut Draft, name: &str, key: &str, value: Value) -> Result<(), ConfigError> {
     if key != "runner" {
         return Err(invalid(format!("unknown key {key} in [modules.{name}]")));
     }
@@ -296,11 +288,7 @@ fn module(
     text(&mut entry.runner, key, value)
 }
 
-fn number(
-    slot: &mut Option<u32>,
-    key: &str,
-    value: Value,
-) -> Result<(), ConfigError> {
+fn number(slot: &mut Option<u32>, key: &str, value: Value) -> Result<(), ConfigError> {
     if slot.is_some() {
         return Err(invalid(format!("duplicate key {key}")));
     }
@@ -312,11 +300,7 @@ fn number(
     Ok(())
 }
 
-fn text(
-    slot: &mut Option<String>,
-    key: &str,
-    value: Value,
-) -> Result<(), ConfigError> {
+fn text(slot: &mut Option<String>, key: &str, value: Value) -> Result<(), ConfigError> {
     if slot.is_some() {
         return Err(invalid(format!("duplicate key {key}")));
     }
@@ -328,11 +312,7 @@ fn text(
     Ok(())
 }
 
-fn list_slot(
-    slot: &mut Option<Vec<String>>,
-    key: &str,
-    value: Value,
-) -> Result<(), ConfigError> {
+fn list_slot(slot: &mut Option<Vec<String>>, key: &str, value: Value) -> Result<(), ConfigError> {
     if slot.is_some() {
         return Err(invalid(format!("duplicate key {key}")));
     }

@@ -15,7 +15,7 @@ use atelier_core::{Module, ModuleError, RunContext, Stage};
 use atelier_results::{ModuleResult, Status};
 
 /// The plan's example config: two targets, one module and a pinned digest.
-const PLAN_EXAMPLE: &str = r"
+const PLAN_EXAMPLE: &str = r#"
 # The plan's example config.
 [atelier]
 version = 1
@@ -26,7 +26,7 @@ digest = "sha256:ade39a710ef85f3506cffcfec3e8a24ba090badef1dff2fb798f71d878833fe
 
 [modules.moon]
 runner = "moon ci"
-";
+"#;
 
 const REAL_INSPECT: &str = include_str!("../../../.github/ci/inspection.json");
 

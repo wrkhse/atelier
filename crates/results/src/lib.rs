@@ -120,7 +120,9 @@ pub fn read(path: &Path) -> Result<Results, ResultsError> {
 /// `Write` naming the reason when a parent folder, the serialization or
 /// the file write fails.
 pub fn write(path: &Path, results: &Results) -> Result<(), ResultsError> {
-    let parent = path.parent().filter(|parent| !parent.as_os_str().is_empty());
+    let parent = path
+        .parent()
+        .filter(|parent| !parent.as_os_str().is_empty());
 
     if let Some(parent) = parent {
         fs::create_dir_all(parent)
@@ -132,6 +134,5 @@ pub fn write(path: &Path, results: &Results) -> Result<(), ResultsError> {
 
     text.push('\n');
 
-    fs::write(path, text)
-        .map_err(|error| ResultsError::Write(format!("write: {error}")))
+    fs::write(path, text).map_err(|error| ResultsError::Write(format!("write: {error}")))
 }

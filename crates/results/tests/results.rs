@@ -7,9 +7,7 @@ use std::path::{Path, PathBuf};
 use std::process;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use atelier_results::{
-    ModuleResult, RESULTS_PATH, Results, ResultsError, Status, read, write,
-};
+use atelier_results::{ModuleResult, RESULTS_PATH, Results, ResultsError, Status, read, write};
 
 /// One per process, so parallel tests never share a folder.
 static NEXT: AtomicU64 = AtomicU64::new(0);
@@ -61,8 +59,7 @@ fn a_written_file_round_trips_with_one_trailing_newline() {
     write(&path, &written).expect("write results");
 
     let text = fs::read_to_string(&path).expect("read the written file");
-    let value: serde_json::Value =
-        serde_json::from_str(&text).expect("parse the file");
+    let value: serde_json::Value = serde_json::from_str(&text).expect("parse the file");
 
     assert!(text.ends_with('\n'));
     assert!(!text.ends_with("\n\n"));
