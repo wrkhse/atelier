@@ -10,7 +10,7 @@ on:
         type: string
         default: '["fmt","clippy","test","mutants"]'
       mutants_scope:
-        description: Which mutants to run: diff or full fan-out.
+        description: "Which mutants to run: diff or full fan-out."
         type: string
         default: diff
   workflow_dispatch:
@@ -20,7 +20,7 @@ on:
         type: string
         default: '["fmt","clippy","test","mutants"]'
       mutants_scope:
-        description: Which mutants to run: diff or full fan-out.
+        description: "Which mutants to run: diff or full fan-out."
         type: choice
         options:
           - diff
