@@ -1,0 +1,26 @@
+name: nightly
+
+on:
+  schedule:
+    - cron: '17 3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  gates:
+    permissions:
+      contents: read
+    uses: ./.github/workflows/gates.yml
+    with:
+      gate_set: '["kani","miri","msrv","mutants"]'
+      mutants_scope: full
+  metrics:
+    permissions:
+      contents: read
+    uses: ./.github/workflows/metrics.yml
+  site:
+    permissions:
+      contents: read
+    uses: ./.github/workflows/docs.yml

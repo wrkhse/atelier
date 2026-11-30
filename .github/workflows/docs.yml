@@ -3,7 +3,7 @@ name: Docs
 on:
   push:
     branches: [main]
-  pull_request:
+  workflow_call:
   workflow_dispatch:
 
 permissions:
@@ -44,7 +44,7 @@ jobs:
   # deploy in progress instead of cancelling it halfway.
   deploy:
     needs: site
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     concurrency:
       group: docs-deploy
       cancel-in-progress: false

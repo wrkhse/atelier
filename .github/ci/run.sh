@@ -104,7 +104,7 @@ create() {
     --network "$network" --ipc private --stop-timeout 10 \
     "${mounts[@]}" \
     --env "MODE=$container_mode" --env "GATE=$gate" --env ROOT --env BASE \
-    --env GATES \
+    --env GATES --env ATELIER_MUTANTS_SCOPE \
     atelier-gates >/dev/null
   names+=("$name")
   local sources=()

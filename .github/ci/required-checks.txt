@@ -1,0 +1,7 @@
+review
+rust
+gates / rust/fmt
+gates / rust/clippy
+gates / rust/test
+gates / rust/mutants
+deny
