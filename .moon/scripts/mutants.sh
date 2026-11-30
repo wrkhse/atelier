@@ -9,12 +9,17 @@ fail() {
 
 n=$(shard_count)
 
+# One job per shard keeps total mutation build concurrency within the
+# container budget that was sized for a single three-job run.
+jobs=3
+if (( n > 1 )); then jobs=1; fi
+
 # Full scope needs no diff; diff scope fails closed without a reachable base.
 if [[ "${ATELIER_MUTANTS_SCOPE:-}" == full ]]; then
   if (( n == 1 )); then
     exec cargo mutants --timeout 120 --jobs 3
   fi
-  args=(--timeout 120 --jobs 3)
+  args=(--timeout 120 --jobs "$jobs")
 else
   diff=${ATELIER_MUTANTS_DIFF:-}
 
@@ -41,7 +46,7 @@ else
     fi
   fi
 
-  args=(--in-diff "$diff" --timeout 120 --jobs 3)
+  args=(--in-diff "$diff" --timeout 120 --jobs "$jobs")
 fi
 
 if (( n == 1 )); then

@@ -6,7 +6,7 @@
 shard_count() {
   local n=${ATELIER_SHARDS:-1}
   if [[ ! "$n" =~ ^[1-9][0-9]*$ ]] || (( n > 8 )); then
-    printf 'shards: ATELIER_SHARDS must be a positive integer at most 8, not %s\n' "$n" >&2
+    printf 'shards: ATELIER_SHARDS must be 1..8, not %s\n' "$n" >&2
     return 2
   fi
   printf '%s\n' "$n"
