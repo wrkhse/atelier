@@ -54,15 +54,15 @@ jobs:
       pull-requests: write
       issues: write
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
       - name: Require fixture gate
         shell: bash
         env:
           RESULT: ${{ needs.gather-test.result }}
         run: bash .github/scripts/require-fixtures.sh
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
       - name: Sign in to OpenCode
         env:
           AUDIENCE: https://opencode.ai/console
