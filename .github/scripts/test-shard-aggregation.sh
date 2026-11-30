@@ -55,8 +55,9 @@ valid_shard_count() {
 
 # 2. Invalid counts are refused: the helper exits non-zero.
 invalid_shard_count() {
-  ATELIER_SHARDS=0 shard_count >/dev/null 2>&1 && return 1
-  ATELIER_SHARDS=junk shard_count >/dev/null 2>&1
+  ! ATELIER_SHARDS=0 shard_count >/dev/null 2>&1 || return 1
+  ! ATELIER_SHARDS=junk shard_count >/dev/null 2>&1 || return 1
+  return 0
 }
 
 # 3. Every shard passing makes the gate pass.
@@ -107,7 +108,7 @@ real_scripts_aggregate_shards() {
 }
 
 check 'valid shard count is echoed' pass valid_shard_count
-check 'invalid shard counts are refused' fail invalid_shard_count
+check 'invalid shard counts are refused' pass invalid_shard_count
 check 'all shards passing passes the gate' pass all_shards_pass
 check 'failing shard blocks rust/test and rust/mutants' fail \
   failing_shard_blocks
