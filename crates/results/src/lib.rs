@@ -41,6 +41,8 @@ pub struct ModuleResult {
     pub findings: Vec<String>,
     #[serde(default)]
     pub measurements: Vec<serde_json::Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
 }
 
 /// A versioned run of checks, as recorded at [`RESULTS_PATH`].

@@ -6,6 +6,7 @@ pub mod config;
 pub mod containment;
 pub mod module;
 pub mod plan;
+pub mod policy;
 pub mod preset;
 pub mod run;
 
@@ -13,4 +14,5 @@ pub use attach::AttachError;
 pub use config::{Config, ConfigError, ModuleConfig};
 pub use containment::ContainmentError;
 pub use module::{Module, ModuleError, RunContext, Stage};
+pub use policy::{selected, skipped, Verdict};
 pub use preset::{ModuleSpec, Preset};

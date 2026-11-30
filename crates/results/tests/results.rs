@@ -39,6 +39,7 @@ fn sample() -> Results {
             elapsed_ms: 1234,
             findings: vec!["one finding".to_owned()],
             measurements: vec![serde_json::json!({"ir": 42})],
+            reason: None,
         }],
     }
 }
@@ -91,6 +92,37 @@ fn omitted_measurements_and_findings_default_to_empty() {
     assert_eq!(module.status, Status::Skipped);
     assert_eq!(module.findings, Vec::<String>::new());
     assert_eq!(module.measurements, Vec::<serde_json::Value>::new());
+
+    fs::remove_dir_all(&dir).expect("remove scratch folder");
+}
+
+#[test]
+fn skipped_module_with_reason_round_trips() {
+    let dir = scratch("skip-reason");
+    let path = dir.join("results/v1.json");
+    let mut results = sample();
+    let module = results.modules.first_mut().expect("one module");
+    module.status = Status::Skipped;
+    module.reason = Some("not selected by the project check policy".to_owned());
+
+    write(&path, &results).expect("write results");
+
+    assert_eq!(read(&path), Ok(results));
+
+    fs::remove_dir_all(&dir).expect("remove scratch folder");
+}
+
+#[test]
+fn a_module_without_a_reason_omits_the_key() {
+    let dir = scratch("no-reason");
+    let path = dir.join("results/v1.json");
+
+    write(&path, &sample()).expect("write results");
+    let stored = fs::read_to_string(&path).expect("read stored results");
+    let value: serde_json::Value = serde_json::from_str(&stored).expect("valid json");
+    let module = &value["modules"][0];
+
+    assert!(module.get("reason").is_none());
 
     fs::remove_dir_all(&dir).expect("remove scratch folder");
 }

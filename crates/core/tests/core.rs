@@ -5,15 +5,17 @@ use std::fs;
 use std::path::Path;
 use std::path::PathBuf;
 use std::process;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use atelier_core::attach::{WORKFLOW_PATH, check_file, render, write_file};
-use atelier_core::config::parse;
+use atelier_core::config::{parse, CheckPolicy};
 use atelier_core::containment::verify_inspect;
 use atelier_core::plan::affected;
+use atelier_core::policy::{verdict, Verdict};
 use atelier_core::preset::rust;
-use atelier_core::run::run_all;
+use atelier_core::run::{run_all, run_policy};
 use atelier_core::{Module, ModuleError, RunContext, Stage};
-use atelier_results::{ModuleResult, Status};
+use atelier_results::{ModuleResult, Results, Status};
 
 const DIGEST: &str =
     "sha256:ade39a710ef85f3506cffcfec3e8a24ba090badef1dff2fb798f71d878833fea";
@@ -187,6 +189,7 @@ impl Module for Quick {
             elapsed_ms: 7,
             findings: Vec::new(),
             measurements: Vec::new(),
+            reason: None,
         })
     }
 }
@@ -214,6 +217,7 @@ impl Module for Review {
             elapsed_ms: 3,
             findings: Vec::new(),
             measurements: Vec::new(),
+            reason: None,
         })
     }
 }
@@ -241,6 +245,7 @@ impl Module for Untouched {
             elapsed_ms: 1,
             findings: Vec::new(),
             measurements: Vec::new(),
+            reason: None,
         })
     }
 }
@@ -405,5 +410,188 @@ fn containment_names_a_credential_env_entry() {
     let path = inspect_path(&dir, "env", &mutated);
 
     assert_inspect_error(&path, "Env[0] exposes credentials");
+    fs::remove_dir_all(&dir).expect("remove test directory");
+}
+
+/// A module selected by the policy in the new tests.
+struct Moon;
+
+impl Module for Moon {
+    fn name(&self) -> &'static str {
+        "moon"
+    }
+
+    fn stage(&self) -> Stage {
+        Stage::Checks
+    }
+
+    fn affected(&self, _changes: &[PathBuf]) -> bool {
+        true
+    }
+
+    fn run(&self, _ctx: &RunContext) -> Result<ModuleResult, ModuleError> {
+        Ok(ModuleResult {
+            name: "moon".to_owned(),
+            check: "moon".to_owned(),
+            status: Status::Pass,
+            elapsed_ms: 1,
+            findings: Vec::new(),
+            measurements: Vec::new(),
+            reason: None,
+        })
+    }
+}
+
+/// Records whether the runner ever called its `run` method.
+struct CountedReview {
+    ran: AtomicBool,
+}
+
+impl Module for CountedReview {
+    fn name(&self) -> &'static str {
+        "review"
+    }
+
+    fn stage(&self) -> Stage {
+        Stage::Checks
+    }
+
+    fn affected(&self, _changes: &[PathBuf]) -> bool {
+        true
+    }
+
+    fn run(&self, _ctx: &RunContext) -> Result<ModuleResult, ModuleError> {
+        self.ran.store(true, Ordering::SeqCst);
+        Ok(ModuleResult {
+            name: "review".to_owned(),
+            check: "review".to_owned(),
+            status: Status::Pass,
+            elapsed_ms: 1,
+            findings: Vec::new(),
+            measurements: Vec::new(),
+            reason: None,
+        })
+    }
+}
+
+fn moon_policy() -> CheckPolicy {
+    CheckPolicy {
+        run: vec!["moon".to_owned()],
+        required: vec!["moon".to_owned()],
+    }
+}
+
+#[test]
+fn config_parses_check_restriction_policy() {
+    const CHECKS: &str = r#"
+[checks]
+run = ["moon"]
+required = ["moon"]
+"#;
+    const UNKNOWN: &str = r#"
+[checks]
+bogus = ["moon"]
+"#;
+
+    let config = parse(&format!("{PLAN_EXAMPLE}{CHECKS}"))
+        .expect("check restriction config parses");
+
+    assert_eq!(config.checks.run, ["moon".to_owned()]);
+    assert_eq!(config.checks.required, ["moon".to_owned()]);
+
+    let unknown = format!("{PLAN_EXAMPLE}{UNKNOWN}");
+    let error = parse(&unknown).expect_err("unknown key is refused");
+    assert_eq!(
+        error.to_string(),
+        "invalid config: unknown key bogus in [checks]"
+    );
+}
+
+#[test]
+fn run_policy_skips_unselected_modules_with_a_reason() {
+    let dir = unique_dir("run-policy");
+    let ctx = context(&dir);
+    let moon = Moon;
+    let review = CountedReview {
+        ran: AtomicBool::new(false),
+    };
+    let modules: Vec<&dyn Module> = vec![&moon, &review];
+    let policy = moon_policy();
+
+    let results = run_policy(&modules, &ctx, &[], &policy);
+
+    let selected = results.iter().find(|r| r.name == "moon").expect("moon");
+    assert_eq!(selected.check, "moon");
+    assert_eq!(selected.status, Status::Pass);
+
+    let skipped = results.iter().find(|r| r.name == "review").expect("review");
+    assert_eq!(skipped.check, "review");
+    assert_eq!(skipped.status, Status::Skipped);
+    assert_eq!(
+        skipped.reason.as_deref(),
+        Some("not selected by the project check policy")
+    );
+    assert!(skipped.findings.is_empty());
+    assert!(!review.ran.load(Ordering::SeqCst), "review must not run");
+    fs::remove_dir_all(&dir).expect("remove test directory");
+}
+
+#[test]
+fn verdict_ignores_checks_outside_the_required_set() {
+    let results = Results {
+        version: 1,
+        commit: "abc123".to_owned(),
+        base: "main".to_owned(),
+        target: "head".to_owned(),
+        atelier_version: "0.2.0-rc.2".to_owned(),
+        binary_digest: DIGEST.to_owned(),
+        modules: vec![
+            ModuleResult {
+                name: "review".to_owned(),
+                check: "review".to_owned(),
+                status: Status::Fail,
+                elapsed_ms: 2,
+                findings: vec!["review failed".to_owned()],
+                measurements: Vec::new(),
+                reason: None,
+            },
+            ModuleResult {
+                name: "moon".to_owned(),
+                check: "moon".to_owned(),
+                status: Status::Pass,
+                elapsed_ms: 1,
+                findings: Vec::new(),
+                measurements: Vec::new(),
+                reason: None,
+            },
+        ],
+    };
+
+    assert_eq!(verdict(&results, &["moon".to_owned()]), Verdict::Pass);
+    assert_eq!(verdict(&results, &["review".to_owned()]), Verdict::Fail);
+
+    let dir = unique_dir("verdict-policy");
+    let ctx = context(&dir);
+    let moon = Moon;
+    let review = CountedReview {
+        ran: AtomicBool::new(false),
+    };
+    let modules: Vec<&dyn Module> = vec![&moon, &review];
+    let recorded = Results {
+        modules: run_policy(&modules, &ctx, &[], &moon_policy()),
+        ..results
+    };
+
+    let skipped = recorded
+        .modules
+        .iter()
+        .find(|r| r.name == "review")
+        .expect("review result");
+    assert_eq!(skipped.status, Status::Skipped);
+    assert_eq!(
+        skipped.reason.as_deref(),
+        Some("not selected by the project check policy")
+    );
+    assert!(!review.ran.load(Ordering::SeqCst), "review must not run");
     fs::remove_dir_all(&dir).expect("remove test directory");
 }

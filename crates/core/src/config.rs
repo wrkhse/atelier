@@ -22,12 +22,32 @@ pub struct Config {
     pub pin: String,
     pub digest: String,
     pub modules: BTreeMap<String, ModuleConfig>,
+    pub checks: CheckPolicy,
 }
 
 /// How one named module runs its checks.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ModuleConfig {
     pub runner: String,
+}
+
+/// Restricts which checks run and which results decide the verdict.
+///
+/// An empty list means no restriction: `run` selects which modules execute,
+/// and `required` selects which results affect the verdict.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CheckPolicy {
+    pub run: Vec<String>,
+    pub required: Vec<String>,
+}
+
+impl Default for CheckPolicy {
+    fn default() -> Self {
+        Self {
+            run: Vec::new(),
+            required: Vec::new(),
+        }
+    }
 }
 
 /// Why a config was refused.
@@ -48,6 +68,7 @@ fn invalid(reason: impl Into<String>) -> ConfigError {
 }
 
 /// Reads a config from `text`, refusing anything outside the bounded subset.
+/// Recognizes `[atelier]`, `[modules.NAME]` and `[checks]` sections.
 ///
 /// # Errors
 ///
@@ -150,6 +171,15 @@ fn read_section(header: &str, draft: &mut Draft) -> Result<Section, ConfigError>
         return Ok(Section::Atelier);
     }
 
+    if name == "checks" {
+        if draft.checks_seen {
+            return Err(invalid("duplicate section [checks]"));
+        }
+
+        draft.checks_seen = true;
+        return Ok(Section::Checks);
+    }
+
     let module = name
         .strip_prefix("modules.")
         .ok_or_else(|| invalid(format!("unknown section [{name}]")))?;
@@ -247,6 +277,9 @@ fn list(inner: &str) -> Result<Vec<String>, ConfigError> {
 #[derive(Default)]
 struct Draft {
     atelier_seen: bool,
+    checks_seen: bool,
+    checks_run: Option<Vec<String>>,
+    checks_required: Option<Vec<String>>,
     version: Option<u32>,
     preset: Option<String>,
     targets: Option<Vec<String>>,
@@ -262,12 +295,14 @@ struct ModuleDraft {
 
 enum Section {
     Atelier,
+    Checks,
     Module(String),
 }
 
 fn apply(draft: &mut Draft, section: &Section, key: &str, value: Value) -> Result<(), ConfigError> {
     match section {
         Section::Atelier => atelier(draft, key, value),
+        Section::Checks => checks(draft, key, value),
         Section::Module(name) => module(draft, name, key, value),
     }
 }
@@ -280,6 +315,14 @@ fn atelier(draft: &mut Draft, key: &str, value: Value) -> Result<(), ConfigError
         "pin" => text(&mut draft.pin, key, value),
         "digest" => text(&mut draft.digest, key, value),
         _ => Err(invalid(format!("unknown key {key} in [atelier]"))),
+    }
+}
+
+fn checks(draft: &mut Draft, key: &str, value: Value) -> Result<(), ConfigError> {
+    match key {
+        "run" => list_slot(&mut draft.checks_run, key, value),
+        "required" => list_slot(&mut draft.checks_required, key, value),
+        _ => Err(invalid(format!("unknown key {key} in [checks]"))),
     }
 }
 
@@ -367,6 +410,11 @@ fn finish(draft: Draft) -> Result<Config, ConfigError> {
         modules.insert(name, ModuleConfig { runner });
     }
 
+    let checks = CheckPolicy {
+        run: draft.checks_run.unwrap_or_default(),
+        required: draft.checks_required.unwrap_or_default(),
+    };
+
     Ok(Config {
         version,
         preset,
@@ -374,5 +422,6 @@ fn finish(draft: Draft) -> Result<Config, ConfigError> {
         pin,
         digest,
         modules,
+        checks,
     })
 }
