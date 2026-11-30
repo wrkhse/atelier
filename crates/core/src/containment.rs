@@ -3,6 +3,7 @@
 use std::fmt;
 use std::fs;
 use std::io::Read;
+use std::path::Component;
 use std::path::Path;
 
 use serde_json::{Map, Value};
@@ -195,9 +196,14 @@ fn check_mounts(root: &Map<String, Value>) -> Result<(), ContainmentError> {
                     "Mounts[{index}].{field} is a protected root"
                 )));
             }
+            if has_parent_component(path) {
+                return Err(invalid(format!(
+                    "Mounts[{index}].{field} escapes its root"
+                )));
+            }
 
             if field == "Source" {
-                if !path.starts_with("/home/runner/work/") {
+                if !permitted_source(path, "/home/runner/work/") {
                     return Err(invalid(format!(
                         "Mounts[{index}].{field} source is not permitted"
                     )));
@@ -226,6 +232,28 @@ fn protected_root(path: &str) -> bool {
         "/", "/root", "/home", "/var/run", "/etc", "/proc", "/sys", "/dev",
     ]
     .contains(&path)
+}
+
+/// True when any path component steps above its parent.
+fn has_parent_component(path: &str) -> bool {
+    Path::new(path)
+        .components()
+        .any(|component| component == Component::ParentDir)
+}
+
+/// A source must stay under `root` without stepping above its parent.
+///
+/// Paths absent from this filesystem, such as an inspect captured on
+/// another host, pass when the prefix and component checks succeed.
+fn permitted_source(source: &str, root: &str) -> bool {
+    if !source.starts_with(root) || has_parent_component(source) {
+        return false;
+    }
+
+    match fs::canonicalize(source) {
+        Ok(canonical) => canonical.to_string_lossy().starts_with(root),
+        Err(_) => true,
+    }
 }
 
 fn expect_object<'a>(
@@ -392,4 +420,68 @@ fn check_one_str(
     Err(invalid(format!(
         "{field}[0] is {actual}, expected {expected}"
     )))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::env;
+    #[cfg(unix)]
+    use std::os::unix::fs::symlink;
+    use std::process;
+
+    use super::*;
+
+    #[test]
+    fn source_rejects_parent_components() {
+        let dir = env::temp_dir().join(format!(
+            "atelier-containment-parent-{}",
+            process::id()
+        ));
+        fs::create_dir_all(&dir).expect("create temp dir");
+
+        assert!(has_parent_component("/home/runner/work/../../etc"));
+        assert!(
+            !permitted_source("/home/runner/work/../../etc", "/home/runner/work/")
+        );
+
+        fs::remove_dir_all(&dir).expect("remove temp dir");
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn source_rejects_symlink_escape() {
+        let root = env::temp_dir().join(format!(
+            "atelier-containment-symlink-{}",
+            process::id()
+        ));
+        let inside = root.join("inside");
+        fs::create_dir_all(&inside).expect("create inside dir");
+        symlink("/etc", root.join("link")).expect("create symlink");
+
+        let canonical = fs::canonicalize(&root).expect("canonical root");
+        let root_arg = format!("{}/", canonical.display());
+        assert!(!permitted_source(&format!("{}link", root_arg), &root_arg));
+        assert!(permitted_source(&format!("{}inside", root_arg), &root_arg));
+
+        fs::remove_dir_all(&root).expect("remove temp dir");
+    }
+
+    #[test]
+    fn source_accepts_a_workspace_path() {
+        let dir = env::temp_dir().join(format!(
+            "atelier-containment-workspace-{}",
+            process::id()
+        ));
+        fs::create_dir_all(&dir).expect("create temp dir");
+
+        assert!(!has_parent_component("/home/runner/work/_temp/atelier-reports"));
+        assert!(
+            permitted_source(
+                "/home/runner/work/_temp/atelier-reports",
+                "/home/runner/work/",
+            )
+        );
+
+        fs::remove_dir_all(&dir).expect("remove temp dir");
+    }
 }
