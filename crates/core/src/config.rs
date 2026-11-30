@@ -35,19 +35,10 @@ pub struct ModuleConfig {
 ///
 /// An empty list means no restriction: `run` selects which modules execute,
 /// and `required` selects which results affect the verdict.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct CheckPolicy {
     pub run: Vec<String>,
     pub required: Vec<String>,
-}
-
-impl Default for CheckPolicy {
-    fn default() -> Self {
-        Self {
-            run: Vec::new(),
-            required: Vec::new(),
-        }
-    }
 }
 
 /// Why a config was refused.
@@ -257,6 +248,10 @@ fn list(inner: &str) -> Result<Vec<String>, ConfigError> {
     let body = inner
         .strip_suffix(']')
         .ok_or_else(|| invalid("unterminated array"))?;
+    if body.trim().is_empty() {
+        return Ok(Vec::new());
+    }
+
     let mut items = Vec::new();
 
     for part in split_unquoted(body, ',') {
@@ -265,10 +260,6 @@ fn list(inner: &str) -> Result<Vec<String>, ConfigError> {
             .strip_prefix('"')
             .ok_or_else(|| invalid("malformed array"))?;
         items.push(unquote(quoted)?);
-    }
-
-    if items.is_empty() {
-        return Err(invalid("empty value"));
     }
 
     Ok(items)
@@ -309,7 +300,7 @@ fn apply(draft: &mut Draft, section: &Section, key: &str, value: Value) -> Resul
 
 fn atelier(draft: &mut Draft, key: &str, value: Value) -> Result<(), ConfigError> {
     match key {
-        "version" => number(&mut draft.version, key, value),
+        "version" => number(&mut draft.version, key, &value),
         "preset" => text(&mut draft.preset, key, value),
         "targets" => list_slot(&mut draft.targets, key, value),
         "pin" => text(&mut draft.pin, key, value),
@@ -338,11 +329,11 @@ fn module(draft: &mut Draft, name: &str, key: &str, value: Value) -> Result<(), 
     text(&mut entry.runner, key, value)
 }
 
-fn number(slot: &mut Option<u32>, key: &str, value: Value) -> Result<(), ConfigError> {
+fn number(slot: &mut Option<u32>, key: &str, value: &Value) -> Result<(), ConfigError> {
     if slot.is_some() {
         return Err(invalid(format!("duplicate key {key}")));
     }
-    let Value::Number(parsed) = value else {
+    let Value::Number(parsed) = *value else {
         return Err(invalid(format!("{key} must be an integer")));
     };
 
@@ -414,6 +405,11 @@ fn finish(draft: Draft) -> Result<Config, ConfigError> {
         run: draft.checks_run.unwrap_or_default(),
         required: draft.checks_required.unwrap_or_default(),
     };
+    for name in checks.run.iter().chain(checks.required.iter()) {
+        if !modules.contains_key(name) {
+            return Err(invalid(format!("unknown module {name} in [checks]")));
+        }
+    }
 
     Ok(Config {
         version,

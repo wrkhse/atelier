@@ -2,6 +2,7 @@
 
 use std::fs;
 use std::path::PathBuf;
+use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
 
@@ -30,39 +31,49 @@ enum Command {
     },
 }
 
-fn main() {
+fn main() -> ExitCode {
     let args = Args::parse();
 
     match args.command {
-        Command::Attach => println!("target rendering arrives with the github target part"),
+        Command::Attach => {
+            println!("target rendering arrives with the github target part");
+            ExitCode::SUCCESS
+        }
         Command::Run { module } => {
             println!("module: {module}");
             println!("execution arrives with the module part");
+            ExitCode::SUCCESS
         }
         Command::Plan { paths } => plan(&paths),
     }
 }
 
 /// Parse the atelier.toml config and print affected module names as compact JSON.
-fn plan(paths: &[PathBuf]) {
+fn plan(paths: &[PathBuf]) -> ExitCode {
     let text = match fs::read_to_string("atelier.toml") {
         Ok(text) => text,
         Err(error) => {
             eprintln!("could not read atelier.toml: {error}");
-            return;
+            return ExitCode::FAILURE;
         }
     };
 
     if let Err(error) = atelier_core::config::parse(&text) {
         eprintln!("{error}");
-        return;
+        return ExitCode::FAILURE;
     }
 
     let modules = atelier_core::preset::rust().modules;
     let names = atelier_core::plan::affected(&modules, paths);
 
     match serde_json::to_string(&names) {
-        Ok(json) => println!("{json}"),
-        Err(error) => eprintln!("could not encode plan: {error}"),
+        Ok(json) => {
+            println!("{json}");
+            ExitCode::SUCCESS
+        }
+        Err(error) => {
+            eprintln!("could not encode plan: {error}");
+            ExitCode::FAILURE
+        }
     }
 }

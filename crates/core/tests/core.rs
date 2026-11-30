@@ -17,7 +17,10 @@ use atelier_core::run::{run_all, run_policy};
 use atelier_core::{Module, ModuleError, RunContext, Stage};
 use atelier_results::{ModuleResult, Results, Status};
 
-const DIGEST: &str = "sha256:ade39a710ef85f3506cffcfec3e8a24ba090badef1dff2fb798f71d878833fea";
+const DIGEST: &str = concat!(
+    "sha256:ade39a710ef85f3506cffcfec3e8a24ba090badef1dff2fb798f71d8",
+    "78833fea"
+);
 
 /// The plan's example config: two targets, one module and a pinned digest.
 const PLAN_EXAMPLE: &str = r#"
@@ -638,4 +641,50 @@ fn verdict_with_empty_required_fails_on_any_failed_check() {
 
     assert_eq!(verdict(&failed, &[]), Verdict::Fail);
     assert_eq!(verdict(&passing, &[]), Verdict::Pass);
+}
+
+#[test]
+fn verdict_fails_when_a_required_check_has_no_result() {
+    let results = Results {
+        version: 1,
+        commit: "abc123".to_owned(),
+        base: "main".to_owned(),
+        target: "head".to_owned(),
+        atelier_version: "0.2.0-rc.2".to_owned(),
+        binary_digest: DIGEST.to_owned(),
+        modules: vec![ModuleResult {
+            name: "moon".to_owned(),
+            check: "moon".to_owned(),
+            status: Status::Pass,
+            elapsed_ms: 1,
+            findings: Vec::new(),
+            measurements: Vec::new(),
+            reason: None,
+        }],
+    };
+
+    assert_eq!(verdict(&results, &["moon".to_owned()]), Verdict::Pass);
+    assert_eq!(verdict(&results, &["review".to_owned()]), Verdict::Fail);
+}
+
+#[test]
+fn config_accepts_explicit_empty_check_lists() {
+    let config = parse(&format!(
+        "{PLAN_EXAMPLE}\n[checks]\nrun = []\nrequired = []\n"
+    ))
+    .expect("empty check lists parse");
+
+    assert!(config.checks.run.is_empty());
+    assert!(config.checks.required.is_empty());
+}
+
+#[test]
+fn config_refuses_unknown_module_in_check_policy() {
+    let config = format!("{PLAN_EXAMPLE}\n[checks]\nrun = [\"moom\"]");
+    let error = parse(&config).expect_err("unknown module is refused");
+
+    assert_eq!(
+        error.to_string(),
+        "invalid config: unknown module moom in [checks]"
+    );
 }

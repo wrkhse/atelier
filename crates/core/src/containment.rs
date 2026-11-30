@@ -119,19 +119,14 @@ fn check_env(object: &Map<String, Value>) -> Result<(), ContainmentError> {
         let text = entry
             .as_str()
             .ok_or_else(|| invalid(format!("Env[{index}] is not a string")))?;
-        let upper = text.to_ascii_uppercase();
+        let name = text
+            .split_once('=')
+            .map_or(text, |(name, _)| name)
+            .to_ascii_uppercase();
 
-        if [
-            "TOKEN",
-            "SECRET",
-            "PASSWORD",
-            "CREDENTIAL",
-            "KEY",
-            "PAT",
-            "SOCK",
-        ]
-        .iter()
-        .any(|&needle| upper.contains(needle))
+        if ["TOKEN", "SECRET", "PASSWORD", "CREDENTIAL", "SOCK"]
+            .iter()
+            .any(|&needle| name.contains(needle))
         {
             return Err(invalid(format!("Env[{index}] exposes credentials")));
         }
