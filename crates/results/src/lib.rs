@@ -6,7 +6,7 @@
 //! version 1 with at least one module is valid. [`read`] refuses a file it
 //! cannot trust: a symlink or a directory, an empty or oversized file,
 //! invalid UTF-8 or JSON, an unknown version, or a run with no modules.
-//! [`write`] emits pretty JSON with one trailing newline.
+//! [`write()`] emits pretty JSON with one trailing newline.
 
 use std::collections::HashSet;
 use std::fmt;
