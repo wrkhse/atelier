@@ -513,10 +513,7 @@ mod tests {
 
     #[test]
     fn source_accepts_a_missing_path_lexically() {
-        let dir = env::temp_dir().join(format!(
-            "atelier-containment-missing-{}",
-            process::id()
-        ));
+        let dir = env::temp_dir().join(format!("atelier-containment-missing-{}", process::id()));
         fs::create_dir_all(&dir).expect("create temp dir");
         let root_arg = format!("{}/", dir.display());
         let missing = format!("{root_arg}not-created");
