@@ -1,0 +1,10 @@
+jobs:
+  ci:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          mkdir -p .atelier
+          url=https://github.com/wrkhse/atelier/releases/download/${PIN}
+          curl -fsSL $url/atelier-linux-amd64 -o .atelier/atelier
+          echo "${DIGEST}  .atelier/atelier" | sha256sum -c -
+          ./.atelier/atelier ${COMMAND}
