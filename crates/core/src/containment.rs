@@ -239,21 +239,44 @@ fn has_parent_component(path: &str) -> bool {
         .any(|component| component == Component::ParentDir)
 }
 
-/// A source must stay under `root` without stepping above its parent.
+/// A source must resolve under `root` without stepping above its parent.
 ///
-/// A path missing from this filesystem, such as an inspect captured on
-/// another host, is accepted on the prefix and component checks alone: it
-/// cannot hold a symlink to resolve. Every other resolution error,
-/// including permission failures, is denied.
+/// Every existing ancestor is resolved and must stay under `root`, so a
+/// symlink in an intermediate component cannot escape. The first absent
+/// component ends the walk: nothing below it can exist, so the remaining
+/// components are accepted lexically. Every other resolution error is
+/// denied.
 fn permitted_source(source: &str, root: &str) -> bool {
     if !source.starts_with(root) || has_parent_component(source) {
         return false;
     }
 
-    fs::canonicalize(source).map_or_else(
-        |error| error.kind() == ErrorKind::NotFound,
-        |canonical| canonical.to_string_lossy().starts_with(root),
-    )
+    let Some(tail) = source.strip_prefix(root) else {
+        return false;
+    };
+    let mut prefix = root.to_owned();
+
+    for part in tail.split('/') {
+        if part.is_empty() {
+            continue;
+        }
+        prefix.push('/');
+        prefix.push_str(part);
+
+        match fs::canonicalize(&prefix) {
+            Ok(canonical) => {
+                if !canonical.to_string_lossy().starts_with(root) {
+                    return false;
+                }
+            }
+            Err(error) if error.kind() == ErrorKind::NotFound => {
+                return true;
+            }
+            Err(_) => return false,
+        }
+    }
+
+    true
 }
 
 fn expect_object<'a>(
@@ -457,6 +480,26 @@ mod tests {
         let root_arg = format!("{}/", canonical.display());
         assert!(!permitted_source(&format!("{root_arg}link"), &root_arg));
         assert!(permitted_source(&format!("{root_arg}inside"), &root_arg));
+
+        fs::remove_dir_all(&root).expect("remove temp dir");
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn source_rejects_escaping_intermediate_symlink() {
+        let root = env::temp_dir().join(format!(
+            "atelier-containment-escape-{}",
+            process::id()
+        ));
+        fs::create_dir_all(&root).expect("create temp dir");
+        symlink("/etc", root.join("escape")).expect("create symlink");
+
+        let canonical = fs::canonicalize(&root).expect("canonical root");
+        let root_arg = format!("{}/", canonical.display());
+        assert!(!permitted_source(
+            &format!("{root_arg}escape/leaf"),
+            &root_arg
+        ));
 
         fs::remove_dir_all(&root).expect("remove temp dir");
     }
