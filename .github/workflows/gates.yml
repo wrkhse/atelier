@@ -41,7 +41,6 @@ jobs:
       ATELIER_MUTANTS_SCOPE: ${{ inputs.mutants_scope }}
     strategy:
       fail-fast: false
-      max-parallel: 3
       matrix:
         gate: ${{ fromJSON(inputs.gate_set) }}
     steps:
@@ -65,6 +64,9 @@ jobs:
           rustup target add x86_64-unknown-linux-musl
           cargo build --release --locked -p atelier-reporter \
             --target x86_64-unknown-linux-musl
+      - name: Named speed fixtures
+        shell: bash
+        run: bash .github/scripts/test-speed-fixtures.sh
       - name: Run the gate in the container
         env:
           CI_SUPPORT: ${{ github.workspace }}/.github/ci
