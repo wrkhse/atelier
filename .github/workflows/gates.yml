@@ -38,7 +38,10 @@ jobs:
       contents: read
     env:
       GATE: rust/${{ matrix.gate }}
+      # Test and mutants run two partitions inside this one gate container,
+      # so the check name and number of check runs stay unchanged.
       ATELIER_MUTANTS_SCOPE: ${{ inputs.mutants_scope }}
+      ATELIER_SHARDS: '2'
     strategy:
       fail-fast: false
       matrix:
@@ -79,6 +82,9 @@ jobs:
           load: true
           cache-from: type=gha,scope=atelier-gates
           cache-to: type=gha,mode=max,scope=atelier-gates,ignore-error=true
+      - name: Prove a failing shard fails this check
+        if: ${{ matrix.gate == 'test' || matrix.gate == 'mutants' }}
+        run: bash .github/scripts/test-shard-aggregation.sh
       - name: Run the gate in the container
         env:
           CI_SUPPORT: ${{ github.workspace }}/.github/ci

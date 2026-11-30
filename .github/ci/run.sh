@@ -13,6 +13,7 @@ export GATE=${GATE:-}
 export ROOT=${ROOT:-.}
 export BASE=${BASE:-}
 export GATES=${GATES:-}
+export ATELIER_SHARDS=${ATELIER_SHARDS:-}
 support=${CI_SUPPORT:?pinned CI support directory}
 source=${SOURCE:?checkout}
 # Host-written inspections sit beside container/, which holds only what a
@@ -91,8 +92,8 @@ memory="$(( total > 4096 ? total - 2048 : total / 2 ))m"
 
 # create NAME NETWORK MOUNT...: no runner home, credentials, command files or
 # container-engine socket. Omitting --pid keeps Docker's private PID
-# namespace. The process limit counts threads: three mutant jobs run rustc
-# and nextest. GATE_OVERRIDE, when set, is the gate this one container runs,
+# namespace. The process limit counts threads: shard processes run rustc and
+# nextest. GATE_OVERRIDE, when set, is the gate this one container runs,
 # as metrics/performance and metrics/resources run head and base in two.
 create() {
   local name=$1 network=$2
@@ -110,6 +111,7 @@ create() {
     "${mounts[@]}" \
     --env "MODE=$container_mode" --env "GATE=$gate" --env ROOT --env BASE \
     --env GATES --env ATELIER_MUTANTS_SCOPE \
+    --env ATELIER_SHARDS \
     atelier-gates >/dev/null
   names+=("$name")
   local sources=()
