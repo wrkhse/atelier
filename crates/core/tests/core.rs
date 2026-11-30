@@ -758,11 +758,7 @@ fn verdict_refuses_a_skipped_required_check() {
     let passing = Results {
         modules: vec![ModuleResult {
             status: Status::Pass,
-            ..skipped
-                .modules
-                .first()
-                .expect("one module")
-                .clone()
+            ..skipped.modules.first().expect("one module").clone()
         }],
         ..skipped.clone()
     };

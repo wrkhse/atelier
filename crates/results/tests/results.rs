@@ -45,11 +45,7 @@ fn sample() -> Results {
 }
 
 /// Writes `contents` to `name` in `dir`.
-fn written(
-    dir: &Path,
-    name: &str,
-    contents: &str,
-) -> Result<PathBuf, std::io::Error> {
+fn written(dir: &Path, name: &str, contents: &str) -> Result<PathBuf, std::io::Error> {
     let path = dir.join(name);
     fs::write(&path, contents)?;
     Ok(path)
