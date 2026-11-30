@@ -487,10 +487,7 @@ mod tests {
     #[test]
     #[cfg(unix)]
     fn source_rejects_escaping_intermediate_symlink() {
-        let root = env::temp_dir().join(format!(
-            "atelier-containment-escape-{}",
-            process::id()
-        ));
+        let root = env::temp_dir().join(format!("atelier-containment-escape-{}", process::id()));
         fs::create_dir_all(&root).expect("create temp dir");
         symlink("/etc", root.join("escape")).expect("create symlink");
 
