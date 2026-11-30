@@ -156,7 +156,7 @@ mod tests {
     fn config_oversize_is_refused() {
         let dir = temp_dir("oversize");
         let path = dir.join("atelier.toml");
-        let raw = vec![b'a'; MAX_CONFIG_BYTES as usize + 1];
+        let raw = vec![b'a'; usize::try_from(MAX_CONFIG_BYTES).expect("byte count") + 1];
         fs::write(&path, raw).expect("write config");
 
         assert_eq!(
