@@ -81,7 +81,8 @@ is [#132](https://github.com/wrkhse/atelier/issues/132).
 Planned work lives in open issues:
 
 - [#132](https://github.com/wrkhse/atelier/issues/132) master design
-- [#133](https://github.com/wrkhse/atelier/issues/133) core attach and run (in progress)
+- [#133](https://github.com/wrkhse/atelier/issues/133) core attach and run
+  (in progress)
 - [#125](https://github.com/wrkhse/atelier/issues/125) builder app
 
 ## Install
