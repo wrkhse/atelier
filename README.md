@@ -73,8 +73,6 @@ It arrives with the first release.
 
 ## More
 
-- The atelier command: crates/cli/README.md
-- The crates: crates/README.md
 - The design: docs/plans/README.md
 - Working on atelier: AGENTS.md
 - Every page as a site: https://atelier-docs.stevenjpx2.workers.dev
